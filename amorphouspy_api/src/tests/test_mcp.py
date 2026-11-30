@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
 from amorphouspy_api.app import app
 from amorphouspy_api.mcp_server import MCP_INSTRUCTIONS, mcp
 from fastapi.testclient import TestClient
+from mcp.server.mcpserver.exceptions import ToolError
 
 # ---------------------------------------------------------------------------
 # MCP server configuration
@@ -58,6 +60,13 @@ def test_mcp_tools_are_all_async() -> None:
         f"These MCP tools are synchronous and would block the event loop: {sync_tools}. "
         "Wrap them with _offload_sync (or define them as 'async def')."
     )
+
+
+def test_mcp_tool_reports_http_error_detail() -> None:
+    """HTTPException details must reach the MCP client instead of a generic error."""
+    args = {"submission": {"composition": {"SiO2": 70, "Na2O": 20, "H2O": 10}, "potential": "grace"}}
+    with pytest.raises(ToolError, match=r"HTTP 422: .*target_density"):
+        asyncio.run(mcp.call_tool("submit_job", args))
 
 
 # ---------------------------------------------------------------------------

@@ -15,7 +15,9 @@ import functools
 import inspect
 from typing import TYPE_CHECKING, Any
 
+from fastapi import HTTPException
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from starlette.concurrency import run_in_threadpool
 
 from .config import MCP_HOST
@@ -50,7 +52,7 @@ mcp = MCPServer(
 
 
 def _offload_sync(fn: Callable[..., Any]) -> Callable[..., Any]:
-    """Wrap a synchronous endpoint so MCP runs it in a worker thread.
+    """Wrap an endpoint so MCP runs it off the event loop and reports HTTP errors.
 
     MCPServer executes synchronous tool functions inline on the asyncio event
     loop (``func_metadata.call_fn_with_arg_validation`` calls ``fn(...)``
@@ -62,13 +64,21 @@ def _offload_sync(fn: Callable[..., Any]) -> Callable[..., Any]:
     worker-thread pool keeps the event loop responsive. ``functools.wraps``
     preserves ``__wrapped__`` so ``inspect.signature`` (used by MCPServer to build
     the tool schema) still resolves the original signature and annotations.
+
+    ``HTTPException`` is re-raised as :class:`ToolError`: MCPServer hides the
+    message of any other exception, so clients would only see
+    ``Error executing tool <name>`` instead of e.g. a 422 validation detail.
     """
-    if inspect.iscoroutinefunction(fn):
-        return fn
 
     @functools.wraps(fn)
     async def _async_tool(**kwargs: object) -> object:
-        return await run_in_threadpool(fn, **kwargs)
+        try:
+            if inspect.iscoroutinefunction(fn):
+                return await fn(**kwargs)
+            return await run_in_threadpool(fn, **kwargs)
+        except HTTPException as exc:
+            msg = f"HTTP {exc.status_code}: {exc.detail}"
+            raise ToolError(msg) from exc
 
     return _async_tool
 
