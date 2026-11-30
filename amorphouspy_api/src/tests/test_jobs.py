@@ -218,11 +218,51 @@ def test_submit_job_auto_selects_cores_in_settings() -> None:
     assert settings["simulation"]["cores"] >= 1
 
 
+@pytest.mark.parametrize(
+    ("composition", "potential", "simulation", "expected"),
+    [
+        ({"SiO2": 60, "CaO": 25, "Al2O3": 15}, "pmmcs", {}, 1.0),
+        ({"SiO2": 70, "Na2O": 20, "H2O": 10}, "grace", {"target_density": 2.4}, 0.5),
+        ({"SiO2": 70, "Na2O": 20, "H2O": 10}, "grace", {"target_density": 2.4, "timestep": 0.25}, 0.25),
+    ],
+)
+def test_submit_job_resolves_timestep(
+    composition: dict[str, float], potential: str, simulation: dict[str, float], expected: float
+) -> None:
+    """Unset timesteps default to 0.5 fs with H and 1.0 fs otherwise; explicit values are kept."""
+    mock_future = MagicMock()
+    mock_future.done.return_value = True
+    mock_future.exception.return_value = None
+    mock_future.result.return_value = _mock_result()
+
+    with (
+        patch("amorphouspy_api.routers.jobs_helpers.get_executor") as mock_exe,
+        patch("amorphouspy_api.routers.jobs_helpers.submit_pipeline", return_value=mock_future),
+    ):
+        mock_exe.return_value.shutdown = MagicMock()
+        resp = client.post(
+            "/jobs",
+            json={
+                "composition": composition,
+                "potential": potential,
+                "simulation": simulation,
+                "analyses": [{"type": "structure_characterization"}, {"type": "elastic"}],
+            },
+        )
+
+    assert resp.status_code == 200, resp.text
+    settings = client.get(f"/jobs/{resp.json()['id']}/settings").json()["settings"]
+    assert settings["simulation"]["timestep"] == expected
+    elastic = next(a for a in settings["analyses"] if a["type"] == "elastic")
+    assert elastic["timestep"] == (expected if "timestep" not in simulation else 0.5)
+
+
 def test_submit_job_returns_cached() -> None:
     """Test that submitting a duplicate request returns the cached job."""
     from amorphouspy.fabrication.composition import extract_composition
     from amorphouspy.fabrication.density import get_glass_density_from_model
     from amorphouspy_api.models import Composition, JobSubmission
+    from amorphouspy_api.routers.jobs import _resolve_timesteps
     from amorphouspy_api.routers.jobs_helpers import _job_hash
 
     # Build the same submission the client will send, mirroring the
@@ -231,6 +271,7 @@ def test_submit_job_returns_cached() -> None:
     normalised = extract_composition(sub.composition.root, tolerance=0.03)
     sub.composition = Composition({ox: frac * 100 for ox, frac in normalised.items()})
     sub.simulation.target_density = get_glass_density_from_model(sub.composition.root)
+    _resolve_timesteps(sub)
     norm = sub.composition.canonical
     real_hash = _job_hash(sub, norm)
 

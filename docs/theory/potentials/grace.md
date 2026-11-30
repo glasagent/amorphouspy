@@ -84,3 +84,4 @@ The `grace_protocol` uses a default melt temperature of **3500 K** and a default
 - **Model export** is a manual step in a separate Python ≤ 3.12 environment.
 - **Single-layer checkpoints only** (`pair_style grace/fs`).
 - **API**: the API always sends its own `quench_rate` (default `1e12` K/s), so GRACE jobs submitted through the API cool at 1 K/ps unless `quench_rate` is set.
+- **Hydrogen**: in the API, every timestep left unset (melt-quench and analyses) defaults to 0.5 fs when the composition contains H (e.g. `H2O`), otherwise 1.0 fs. The density model has no `H2O` coefficient, so `simulation.target_density` must be given.

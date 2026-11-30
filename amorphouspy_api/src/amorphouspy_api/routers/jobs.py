@@ -46,6 +46,7 @@ from amorphouspy_api.models import (
     JobStatusResponse,
     JobSubmission,
     RerunMode,
+    StructureAnalysis,
     TagsResponse,
     TagsUpdate,
     _job_urls,
@@ -194,6 +195,24 @@ def _validate_or_select_potential(
     )
 
 
+DEFAULT_TIMESTEP_FS = 1.0
+# H vibrations (O-H stretch period ~9 fs) need a shorter step than heavier oxides.
+HYDROGEN_TIMESTEP_FS = 0.5
+
+
+def default_timestep(elements: set[str]) -> float:
+    """Return the default MD timestep in fs for a set of element symbols."""
+    return HYDROGEN_TIMESTEP_FS if "H" in elements else DEFAULT_TIMESTEP_FS
+
+
+def _resolve_timesteps(submission: JobSubmission) -> None:
+    """Fill every unset (``None``) timestep in *submission* with the composition default."""
+    dt = default_timestep(_composition_elements(submission.composition.root))
+    for params in (submission.simulation, *submission.analyses):
+        if not isinstance(params, StructureAnalysis) and params.timestep is None:
+            params.timestep = dt
+
+
 def _return_cached_job(cached: Job, submission: JobSubmission, store) -> JobCreatedResponse:
     """Return an already-completed job, merging any new tags."""
     logger.info("Returning cached job %s", cached.job_id)
@@ -247,6 +266,9 @@ def submit_job(
 
     # Validate potential / auto-select if default doesn't fit
     _validate_or_select_potential(submission)
+
+    # Resolve before hashing so jobs with explicit and default timesteps share a cache key
+    _resolve_timesteps(submission)
 
     # Resolve target density: predict from model if not supplied, fail fast
     # if the model cannot handle the composition.
