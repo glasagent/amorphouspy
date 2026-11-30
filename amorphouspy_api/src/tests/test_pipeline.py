@@ -412,7 +412,7 @@ def test_run_elastic_maps_config_pressure_to_ensemble(pressure: float | None, en
     result = {"melt_quench": {"final_structure": object()}, "structure_generation": {"potential": object()}}
 
     with patch("amorphouspy.properties.elastic.elastic_simulation", return_value={"Cij": None}) as mock_elastic:
-        _run_elastic(submission, ElasticAnalysis(pressure=pressure), result)  # ty: ignore[invalid-argument-type]
+        _run_elastic(submission, ElasticAnalysis(pressure=pressure, timestep=1.0), result)  # ty: ignore[invalid-argument-type]
 
     kwargs = mock_elastic.call_args.kwargs
     assert kwargs["ensemble"] == ensemble

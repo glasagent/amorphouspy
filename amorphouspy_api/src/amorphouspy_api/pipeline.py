@@ -33,6 +33,14 @@ logger = logging.getLogger(__name__)
 AnalysisFn = Callable[..., dict]
 
 
+def _timestep(value: float | None) -> float:
+    """Return a timestep that ``submit_job`` has already resolved from ``None``."""
+    if value is None:
+        msg = "timestep must be resolved before running the pipeline"
+        raise ValueError(msg)
+    return value
+
+
 # ---------------------------------------------------------------------------
 # Step wrapper functions
 # ---------------------------------------------------------------------------
@@ -62,7 +70,7 @@ def _run_melt_quench(submission: JobSubmission, config: BaseModel, result: dict)
         potential=result["structure_generation"]["potential"],
         potential_type=submission.potential,
         cooling_rate=int(submission.simulation.quench_rate),
-        timestep=submission.simulation.timestep,
+        timestep=_timestep(submission.simulation.timestep),
         temperature_high=submission.simulation.melt_temperature,
         temperature_low=300.0,
         equilibration_steps=submission.simulation.equilibration_steps,
@@ -98,7 +106,7 @@ def _run_structural_analysis(submission: JobSubmission, config: StructureAnalysi
     mean_data, _sem_data, n_frames, sampling_history = run_structural_analysis(
         final_structure=mq["final_structure"],
         potential=potential,
-        timestep=submission.simulation.timestep,
+        timestep=_timestep(submission.simulation.timestep),
         n_averaging_frames=config.n_averaging_frames,
         n_jobs=config.n_jobs,
         temperature=300.0,
@@ -145,7 +153,7 @@ def _submit_viscosity(
         temperatures=config.temperatures,
         temp_high=float(melt_temp) if melt_temp is not None else None,
         cooling_rate=int(submission.simulation.quench_rate),
-        timestep=config.timestep,
+        timestep=_timestep(config.timestep),
         n_timesteps=config.n_timesteps,
         n_dump=config.n_dump,
         n_print_thermo=config.n_print_thermo,
@@ -183,7 +191,7 @@ def _run_cte(
             potential=potential,
             temperature=config.temperature,
             npt_pressure=config.pressure,
-            timestep=config.timestep,
+            timestep=_timestep(config.timestep),
             equilibration_steps=config.equilibration_steps,
             production_steps=config.production_steps,
             min_production_runs=config.min_production_runs,
@@ -204,7 +212,7 @@ def _run_cte(
         potential=potential,
         temperature=config.temperatures,
         npt_pressure=config.pressure,
-        timestep=config.timestep,
+        timestep=_timestep(config.timestep),
         equilibration_steps=config.equilibration_steps,
         production_steps=config.production_steps,
         server_kwargs=resource_dict,
@@ -228,7 +236,7 @@ def _run_elastic(submission: JobSubmission, config: ElasticAnalysis, result: dic
         # The API config keeps its documented convention: pressure None = NVT.
         ensemble="nvt" if config.pressure is None else "npt",
         npt_pressure=config.pressure,
-        timestep=config.timestep,
+        timestep=_timestep(config.timestep),
         equilibration_steps=config.equilibration_steps,
         production_steps=config.production_steps,
         n_dump=config.n_dump,

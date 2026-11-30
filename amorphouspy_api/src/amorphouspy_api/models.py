@@ -253,7 +253,10 @@ class ViscosityAnalysis(BaseModel):
 
     type: Literal["viscosity"] = "viscosity"
     temperatures: list[float] = Field(default=[1500, 2000, 2500], description="Simulation temperatures in K")
-    timestep: float = Field(default=1.0, description="MD timestep in fs for the viscosity production run")
+    timestep: float | None = Field(
+        default=None,
+        description="MD timestep in fs for the viscosity production run; None = 0.5 fs if the composition contains H, else 1.0 fs",
+    )
     n_timesteps: int = Field(
         default=10_000_000,
         description="MD steps per production run",
@@ -276,7 +279,9 @@ class ElasticAnalysis(BaseModel):
     type: Literal["elastic"] = "elastic"
     temperature: float = Field(default=300.0, description="Simulation temperature in K")
     pressure: float | None = Field(default=None, description="Pressure in GPa; None = NVT")
-    timestep: float = Field(default=1.0, description="MD timestep in fs")
+    timestep: float | None = Field(
+        default=None, description="MD timestep in fs; None = 0.5 fs if the composition contains H, else 1.0 fs"
+    )
     equilibration_steps: int = Field(default=1_000_000, description="Equilibration MD steps")
     production_steps: int = Field(default=10_000, description="Production MD steps per strain direction")
     n_dump: int | None = Field(default=None, description="Dump output frequency")
@@ -289,7 +294,9 @@ class _CTEBase(BaseModel):
 
     type: Literal["cte"] = "cte"
     pressure: float = Field(default=1e-4, description="Pressure in GPa (default ≈ 1 bar)")
-    timestep: float = Field(default=1.0, description="MD timestep in fs")
+    timestep: float | None = Field(
+        default=None, description="MD timestep in fs; None = 0.5 fs if the composition contains H, else 1.0 fs"
+    )
     equilibration_steps: int = Field(default=100_000, description="Equilibration steps")
     production_steps: int = Field(default=200_000, description="Production steps per run")
 
@@ -411,7 +418,9 @@ class MeltQuenchParams(BaseModel):
             "job settings."
         ),
     )
-    timestep: float = Field(default=1.0, description="MD timestep in fs")
+    timestep: float | None = Field(
+        default=None, description="MD timestep in fs; None = 0.5 fs if the composition contains H, else 1.0 fs"
+    )
     n_dump: int | None = Field(
         default=None,
         description="Sampling interval for structure dumping expressed in MD steps; If None defaults to the final step only.",
