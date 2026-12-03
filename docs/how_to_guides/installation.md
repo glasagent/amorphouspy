@@ -31,7 +31,7 @@ cd amorphouspy
 pixi install
 ```
 
-> **Note:** The pixi environment installs LAMMPS with OpenMPI support (`lammps =2024.08.29=*_openmpi_*`), which provides the `lmp_mpi` executable required by all simulation workflows.
+> **Note:** The pixi environment installs LAMMPS with OpenMPI support (`lammps ==2025.07.22=*_openmpi_*`), which provides the `lmp_mpi` executable required by all simulation workflows and the `pair_style grace/fs` used by the GRACE-FS machine-learned potential. Exporting the GRACE-FS model itself needs a separate Python ≤3.12 environment; see [GRACE-FS](../theory/potentials/grace.md).
 
 ## Using pip only (analysis-only)
 

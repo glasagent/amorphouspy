@@ -128,7 +128,11 @@ amorphouspy/
 │   ├── potential.py      # Unified potential generator interface
 │   ├── pmmcs_potential.py  # Pedone (PMMCS) Morse + Coulomb
 │   ├── bjp_potential.py    # Bouhadja Born-Mayer-Huggins + Coulomb
-│   └── shik_potential.py   # SHIK Buckingham + r⁻²⁴ + Coulomb
+│   ├── shik_potential.py   # SHIK Buckingham + r⁻²⁴ + Coulomb
+│   ├── bmp_potential.py    # Bertani-Menziani-Pedone Morse + Buckingham + three-body + Coulomb
+│   ├── du_teter_potential.py  # Du/Teter tabulated pair + Coulomb
+│   ├── yang_potential.py   # Yang2026 Buckingham + Coulomb
+│   └── grace_potential.py  # GRACE-FS machine-learned potential (pair_style grace/fs)
 ├── analysis/
 │   ├── radial_distribution_functions.py  # RDF g(r) and coordination n(r)
 │   ├── qn_network_connectivity.py        # Qⁿ distribution and network connectivity
