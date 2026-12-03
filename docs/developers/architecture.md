@@ -114,39 +114,65 @@ class ElasticModuli,Viscosity,CTE,Anisotropy,Others,OthersWorkflow,OthersOutput 
 
 ```
 amorphouspy/
-├── structure/
-│   ├── __init__.py       # Re-exports all public symbols for backward compatibility
-│   ├── composition.py    # Formula parsing, normalization, charge-neutrality checks
-│   ├── density.py        # Fluegel empirical density model
-│   ├── planner.py        # Formula-unit allocation, box sizing, system planning
-│   └── geometry.py       # Random atom placement, ASE structure builder
-├── mass.py               # Atomic mass utilities (wraps ASE data)
-├── neighbors.py          # Cell-list neighbor search with periodic boundary conditions
-├── io_utils.py           # LAMMPS I/O, XYZ writer, ASE Atoms helpers
-├── shared.py             # Element type mapping, distribution counting utilities
-├── potentials/
-│   ├── potential.py      # Unified potential generator interface
-│   ├── pmmcs_potential.py  # Pedone (PMMCS) Morse + Coulomb
-│   ├── bjp_potential.py    # Bouhadja Born-Mayer-Huggins + Coulomb
-│   ├── shik_potential.py   # SHIK Buckingham + r⁻²⁴ + Coulomb
-│   ├── bmp_potential.py    # Bertani-Menziani-Pedone Morse + Buckingham + three-body + Coulomb
-│   ├── du_teter_potential.py  # Du/Teter tabulated pair + Coulomb
-│   ├── yang_potential.py   # Yang2026 Buckingham + Coulomb
-│   └── grace_potential.py  # GRACE-FS machine-learned potential (pair_style grace/fs)
-├── analysis/
-│   ├── radial_distribution_functions.py  # RDF g(r) and coordination n(r)
-│   ├── qn_network_connectivity.py        # Qⁿ distribution and network connectivity
-│   ├── bond_angle_distribution.py        # O-X-O and X-O-X bond angle histograms
-│   ├── rings.py                          # Guttman ring statistics (via sovapy)
-│   ├── cavities.py                       # Void/cavity volume analysis (pyMolDyn-style domains)
-│   └── cte.py                            # CTE from NPT fluctuations
-└── workflows/
-    ├── meltquench.py           # Core melt-quench simulation logic
-    ├── meltquench_protocols.py # Potential-specific multi-stage protocols
-    ├── md.py                   # Single-point NVT/NPT molecular dynamics
-    ├── elastic_mod.py          # Elastic moduli via stress-strain finite differences
-    ├── viscosity.py            # Viscosity via Green-Kubo (SACF integration)
-    ├── cte.py                  # CTE simulation with convergence checking
-    ├── structural_analysis.py  # Comprehensive analysis pipeline + Plotly plotting
-    └── shared.py               # LAMMPS command builder utility
+├── atoms/
+│   ├── io.py                 # XYZ writer, distribution and angle-distribution file writers
+│   ├── mass.py               # Atomic mass utilities (wraps ASE data)
+│   ├── neighbors.py          # Cell-list neighbor search with periodic boundary conditions
+│   └── shared.py             # Element type mapping, distribution counting, running mean, log downsampling
+├── fabrication/
+│   ├── composition.py        # Formula parsing, normalization, charge-neutrality checks
+│   ├── density.py            # Fluegel empirical density model
+│   ├── planner.py            # Formula-unit allocation, box sizing, system planning
+│   ├── geometry.py           # Random atom placement, ASE structure builder
+│   ├── pre_equilibration.py  # High-temperature pre-equilibration before melt-quench
+│   ├── meltquench.py         # Core melt-quench simulation logic
+│   └── meltquench_protocols.py  # Potential-specific multi-stage protocols
+├── lammps/
+│   ├── io.py                 # Reading LAMMPS output and dump files
+│   ├── md.py                 # Single-point NVT/NPT molecular dynamics
+│   ├── runner.py             # LAMMPS execution, error capture, MD/minimize/dynamical-matrix runners
+│   └── potentials/
+│       ├── potential.py           # Unified potential generator interface and selection
+│       ├── _config.py             # Electrostatics configuration
+│       ├── pmmcs_potential.py     # Pedone (PMMCS) Morse + Coulomb
+│       ├── bjp_potential.py       # Bouhadja Born-Mayer-Huggins + Coulomb
+│       ├── shik_potential.py      # SHIK Buckingham + r⁻²⁴ + Coulomb
+│       ├── bmp_potential.py       # Bertani-Menziani-Pedone Morse + Buckingham + three-body + Coulomb
+│       ├── du_teter_potential.py  # Du/Teter tabulated pair + Coulomb
+│       ├── yang_potential.py      # Yang2026 Buckingham + Coulomb
+│       └── grace_potential.py     # GRACE-FS machine-learned potential (pair_style grace/fs)
+├── pipelines/
+│   ├── meltquench.py         # Structure generation + melt-quench pipeline
+│   └── viscosity.py          # Multi-temperature viscosity pipeline
+└── properties/
+    ├── elastic.py            # Elastic moduli via stress-strain finite differences
+    ├── viscosity.py          # Viscosity via Green-Kubo (SACF integration)
+    ├── cte.py                # CTE simulation with convergence checking
+    ├── _cte_helpers.py       # Helpers for the CTE simulation workflows
+    ├── cte_analysis.py       # CTE from NPT fluctuations and temperature scans
+    ├── diffusion.py          # Mean-squared displacement and self-diffusion coefficients
+    ├── structural/
+    │   ├── all.py                # Comprehensive analysis pipeline + Plotly plotting
+    │   ├── averaging.py          # Frame-averaging utility
+    │   ├── rdf.py                # RDF g(r) and coordination n(r)
+    │   ├── projected_rdf.py      # Spherical-harmonic projected RDFs for deformed glasses
+    │   ├── qn.py                 # Qⁿ distribution and network connectivity
+    │   ├── bond_angles.py        # O-X-O and X-O-X bond angle histograms
+    │   ├── rings.py              # Guttman ring statistics
+    │   ├── cavities.py           # Void/cavity volume analysis (pyMolDyn-style domains)
+    │   └── structure_factor.py   # Structure factor S(q)
+    └── vibrational/
+        ├── simulation.py           # VACF route: NVE production blocks, block-averaged VDOS and VACF
+        ├── harmonic_simulation.py  # Harmonic route: minimisation, dynamical matrix, VDOS, thermodynamics
+        ├── vacf.py                 # Velocity autocorrelation function, total and per group
+        ├── vdos.py                 # VDOS from velocity trajectories, total and per group
+        ├── _trajectory.py          # Velocity-trajectory validation, chunking and power accumulation
+        ├── dynamical_matrix.py     # Reading and diagonalising the LAMMPS dynamical matrix
+        ├── harmonic.py             # Harmonic VDOS, partials and participation ratio
+        ├── thermodynamics.py       # Harmonic vibrational thermodynamics from a VDOS
+        ├── infrared.py             # IR oscillator strengths, dielectric function, optical constants
+        ├── debye.py                # Debye level and reduced VDOS g(ν)/ν²
+        ├── classification.py       # Element, oxygen and Qⁿ groups for partial spectra
+        ├── units.py                # THz, cm⁻¹, meV and rad/ps conversions
+        └── _common.py              # Shared constants and group helpers
 ```
