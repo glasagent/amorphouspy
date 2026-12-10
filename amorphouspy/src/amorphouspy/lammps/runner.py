@@ -20,6 +20,7 @@ from ase.atoms import Atoms
 from lammpsparser.compatibility.file import lammps_file_interface_function
 
 from amorphouspy.lammps.io import structure_from_parsed_output
+from amorphouspy.lammps.potentials import mace_potential
 
 LammpsPotential = str | pd.DataFrame | dict[str, Any]
 LammpsPressure = int | float | list[int | float | None] | None
@@ -79,6 +80,8 @@ def run_lammps_with_error_capture(working_directory: str, **kwargs: Any) -> dict
     Returns:
         The parsed LAMMPS output dictionary.
     """
+    if mace_potential.is_mace(kwargs.get("potential")):
+        mace_potential.prepare_run_directory(kwargs["potential"], working_directory)
     try:
         with warnings.catch_warnings():
             warnings.filterwarnings(
@@ -355,7 +358,7 @@ def _run_lammps_md(
             read_restart_file=False,
             restart_file="restart.out",
             input_control_file=input_control,
-            lmp_command=get_lammps_command(server_kwargs=server_kwargs),
+            lmp_command=get_lammps_command(server_kwargs=server_kwargs, potential=potential),
             dump_final_structure=dump_final_structure,
         )
 
@@ -583,7 +586,7 @@ def _run_lammps_minimize(
             read_restart_file=False,
             restart_file="restart.out",
             input_control_file=input_control_file,
-            lmp_command=get_lammps_command(server_kwargs=server_kwargs),
+            lmp_command=get_lammps_command(server_kwargs=server_kwargs, potential=potential),
             dump_final_structure=False,
         )
         # Read inside the context: a temporary working directory is removed on exit.
@@ -824,7 +827,7 @@ def _run_lammps_dynamical_matrix(
                     f"all {_DYNAMICAL_MATRIX_STYLE} {displacement} file {_DYNAMICAL_MATRIX_FILE} binary yes"
                 ),
             },
-            lmp_command=get_lammps_command(server_kwargs=server_kwargs),
+            lmp_command=get_lammps_command(server_kwargs=server_kwargs, potential=potential),
             dump_final_structure=False,
         )
         wall_time_s = time.perf_counter() - start
@@ -857,17 +860,21 @@ def _run_lammps_dynamical_matrix(
     return target, summary
 
 
-def get_lammps_command(server_kwargs: dict | None = None) -> str:
+def get_lammps_command(server_kwargs: dict | None = None, potential: LammpsPotential | None = None) -> str:
     """Generate a portable LAMMPS MPI command.
 
     Args:
         server_kwargs: Server dictionary for example: {"cores": 2}.
+        potential: The potential of the run. MACE potentials run on GPUs with a Kokkos build of LAMMPS
+            (see :func:`amorphouspy.lammps.potentials.mace_potential.lammps_command`).
 
     Returns:
         LAMMPS command as a string.
 
     """
-    lmp_command = "mpiexec -n 1 lmp_mpi -in lmp.in"
+    cores = 1
     if server_kwargs is not None and isinstance(server_kwargs, dict) and "cores" in server_kwargs:
-        lmp_command = f"mpiexec -n {server_kwargs['cores']} lmp_mpi -in lmp.in"
-    return lmp_command
+        cores = server_kwargs["cores"]
+    if mace_potential.is_mace(potential):
+        return mace_potential.lammps_command(cores)
+    return f"mpiexec -n {cores} lmp_mpi -in lmp.in"

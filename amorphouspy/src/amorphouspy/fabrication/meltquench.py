@@ -56,7 +56,7 @@ def melt_quench_simulation(
         temperature_low: The low temperature to which the structure will be cooled.
         timestep: Time step for integration in femtoseconds.
         cooling_rate: The rate at which the temperature is decreased during the cooling phase,
-            in K/s. If None, the protocol's default cooling rate is used (1e13 K/s for GRACE,
+            in K/s. If None, the protocol's default cooling rate is used (1e13 K/s for GRACE and MACE,
             1e12 K/s for others).
         n_dump: Dump frequency in simulation steps. If None, falls back to the
             final step so only the last structure is dumped.

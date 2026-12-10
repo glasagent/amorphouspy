@@ -147,9 +147,9 @@ def test_compatible_potentials_sio2_contains_pmmcs_and_shik():
     assert "shik" in result
 
 
-def test_compatible_potentials_falls_back_to_grace_for_noble_gases():
-    """No classical potential supports noble gas elements, but grace (universal) does."""
-    assert compatible_potentials({"Xe", "Kr"}) == ["grace"]
+def test_compatible_potentials_falls_back_to_mlips_for_noble_gases():
+    """No classical potential supports noble gas elements, but the universal grace and mace do."""
+    assert compatible_potentials({"Xe", "Kr"}) == ["grace", "mace"]
 
 
 def test_compatible_potentials_returns_empty_for_nonexistent_elements():
@@ -1577,9 +1577,9 @@ def test_generate_potential_grace(tmp_path):
 
 
 def test_generate_potential_grace_model_path_rejected_for_other_potentials(tmp_path):
-    """model_path is only valid for potential_type='grace'."""
+    """model_path is only valid for potential_type='grace' or 'mace'."""
     model_file = _make_fs_model_file(tmp_path)
-    with pytest.raises(ValueError, match="model_path is only supported for the grace potential"):
+    with pytest.raises(ValueError, match="model_path is only supported for the grace and mace potentials"):
         generate_potential(_sio2_atoms_dict(), potential_type="pmmcs", model_path=model_file)
 
 
