@@ -7,7 +7,6 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 import pytest
 from amorphouspy.fabrication.meltquench import extract_equilibration_frames
-from amorphouspy.lammps.potentials.mace_potential import generate_mace_potential
 from amorphouspy.properties.structural.all import _resolve_effective_n_jobs, run_structural_analysis
 from ase import Atoms
 
@@ -208,12 +207,12 @@ class TestRunStructuralAnalysis:
         """Automatic worker count uses half of the configured LAMMPS allocation."""
         assert _resolve_effective_n_jobs(n_jobs=None, n_averaging_frames=20, server_kwargs={"cores": 24}) == 12
 
-    def test_mace_budget_is_cpu_count(self, monkeypatch) -> None:
-        """For MACE, cores counts GPUs: the post-processing uses the CPUs available instead."""
-        mace = generate_mace_potential({"atoms": [{"element": "Si"}, {"element": "O"}]})
+    def test_gpu_run_budget_is_cpu_count(self, monkeypatch) -> None:
+        """On GPU runs, cores only drive the GPUs: the post-processing uses the CPUs available instead."""
         monkeypatch.setattr("os.sched_getaffinity", lambda _pid: set(range(24)), raising=False)
-        assert _resolve_effective_n_jobs(None, n_averaging_frames=100, server_kwargs={"cores": 1}, potential=mace) == 12
-        assert _resolve_effective_n_jobs(16, n_averaging_frames=100, server_kwargs={"cores": 1}, potential=mace) == 16
+        gpu = {"cores": 1, "gpus_per_core": 1}
+        assert _resolve_effective_n_jobs(None, n_averaging_frames=100, server_kwargs=gpu) == 12
+        assert _resolve_effective_n_jobs(16, n_averaging_frames=100, server_kwargs=gpu) == 16
 
     def test_n_averaging_frames_less_than_one_raises(self, glass_atoms: Atoms) -> None:
         """n_averaging_frames < 1 raises a clear error."""

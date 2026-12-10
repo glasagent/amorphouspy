@@ -21,7 +21,10 @@ Environment variables (read at run time):
   element pair, 1.4 GB for four elements; extraction takes ~40 s on 32 cores), so keep the cache on
   fast local disk rather than a network home.
 - ``AMORPHOUSPY_MACE_LAMMPS_COMMAND``: LAMMPS command; ``{cores}`` is replaced by the number
-  of MPI ranks (one per GPU). Default: :data:`DEFAULT_LAMMPS_COMMAND`.
+  of MPI ranks and ``{gpus}`` by the number of GPUs. Default: :data:`DEFAULT_LAMMPS_COMMAND`.
+
+Like executorlib's resource dicts, ``server_kwargs`` count MPI ranks in ``cores`` and GPUs per rank in
+``gpus_per_core`` (default :data:`GPUS_PER_CORE` for MACE).
 
 Requires a LAMMPS build with symmetrix and Kokkos, and the ``symmetrix`` Python package (for
 ``symmetrix_extract_mace``). The conda-forge LAMMPS of the pixi environment has neither.
@@ -50,7 +53,10 @@ MODEL_ENV = "AMORPHOUSPY_MACE_MODEL"
 CACHE_ENV = "AMORPHOUSPY_MACE_CACHE"
 COMMAND_ENV = "AMORPHOUSPY_MACE_LAMMPS_COMMAND"
 
-DEFAULT_LAMMPS_COMMAND = "mpiexec -n {cores} lmp -k on g {cores} -sf kk -pk kokkos newton on neigh half -in lmp.in"
+DEFAULT_LAMMPS_COMMAND = "mpiexec -n {cores} lmp -k on g {gpus} -sf kk -pk kokkos newton on neigh half -in lmp.in"
+
+# GPUs per MPI rank (executorlib's gpus_per_core): symmetrix runs one rank per GPU.
+GPUS_PER_CORE = 1
 
 _FP64_STYLE = "symmetrix/mace/foundation"
 _FP32_STYLE = f"{_FP64_STYLE}/float32"
@@ -182,9 +188,9 @@ def for_calc_mode(potential: pd.DataFrame, calc_mode: str) -> pd.DataFrame:
     return potential.iloc[:1].assign(Config=[fp64])
 
 
-def lammps_command(cores: int = 1) -> str:
-    """Return the LAMMPS command for a MACE run on *cores* MPI ranks (one per GPU)."""
-    return os.environ.get(COMMAND_ENV, DEFAULT_LAMMPS_COMMAND).format(cores=cores)
+def lammps_command(cores: int = 1, gpus_per_core: int = GPUS_PER_CORE) -> str:
+    """Return the LAMMPS command for a MACE run on *cores* MPI ranks with *gpus_per_core* GPUs each."""
+    return os.environ.get(COMMAND_ENV, DEFAULT_LAMMPS_COMMAND).format(cores=cores, gpus=cores * gpus_per_core)
 
 
 def _cache_directory() -> Path:

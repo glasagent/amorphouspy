@@ -865,7 +865,8 @@ def get_lammps_command(server_kwargs: dict | None = None, potential: LammpsPoten
     """Generate a portable LAMMPS MPI command.
 
     Args:
-        server_kwargs: Server dictionary for example: {"cores": 2}.
+        server_kwargs: Server dictionary for example: {"cores": 2}; ``cores`` = MPI ranks, and for GPU
+            potentials ``gpus_per_core`` = GPUs per rank (as in executorlib resource dicts).
         potential: The potential of the run. MACE potentials run on GPUs with a Kokkos build of LAMMPS
             (see :func:`amorphouspy.lammps.potentials.mace_potential.lammps_command`).
 
@@ -877,5 +878,6 @@ def get_lammps_command(server_kwargs: dict | None = None, potential: LammpsPoten
     if server_kwargs is not None and isinstance(server_kwargs, dict) and "cores" in server_kwargs:
         cores = server_kwargs["cores"]
     if mace_potential.is_mace(potential):
-        return mace_potential.lammps_command(cores)
+        gpus_per_core = (server_kwargs or {}).get("gpus_per_core", mace_potential.GPUS_PER_CORE)
+        return mace_potential.lammps_command(cores, gpus_per_core)
     return f"mpiexec -n {cores} lmp_mpi -in lmp.in"

@@ -23,7 +23,6 @@ from scipy.signal import savgol_filter
 if TYPE_CHECKING:
     from ase.atoms import Atoms
 
-from amorphouspy.lammps.potentials import mace_potential
 from amorphouspy.lammps.runner import LammpsPotential, _run_lammps_md
 from amorphouspy.properties.structural.bond_angles import compute_angles
 from amorphouspy.properties.structural.qn import (
@@ -1496,7 +1495,6 @@ def run_structural_analysis(
         n_jobs=n_jobs,
         n_averaging_frames=n_averaging_frames,
         server_kwargs=server_kwargs,
-        potential=potential,
     )
 
     if n_averaging_frames > 1:
@@ -1557,14 +1555,14 @@ def _resolve_effective_n_jobs(
     n_jobs: int | None,
     n_averaging_frames: int,
     server_kwargs: dict[str, Any] | None,
-    potential: Any = None,  # noqa: ANN401
 ) -> int:
     """Resolve effective worker count for frame-averaging post-processing.
 
     Decision order:
         1. Determine the worker budget from ``server_kwargs["cores"]``,
-            defaulting to one when it is not configured. For GPU potentials (MACE),
-            ``cores`` counts GPUs, so the budget is the CPUs available to this process.
+            defaulting to one when it is not configured. For GPU runs
+            (``server_kwargs["gpus_per_core"] > 0``) the cores only drive the GPUs, so the
+            budget is the CPUs available to this process.
         2. If ``n_jobs`` is explicitly provided, it must be >= 1 and is used.
         3. If ``n_jobs`` is ``None``, choose an automatic value from available
             cores:
@@ -1584,7 +1582,7 @@ def _resolve_effective_n_jobs(
         raise ValueError(msg)
 
     configured_cores = 1
-    if mace_potential.is_mace(potential):
+    if isinstance(server_kwargs, dict) and server_kwargs.get("gpus_per_core", 0) > 0:
         configured_cores = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
     elif isinstance(server_kwargs, dict):
         cores = server_kwargs.get("cores", 1)

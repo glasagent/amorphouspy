@@ -29,7 +29,7 @@ Configuration through environment variables, read when LAMMPS runs:
 | Variable | Default | Meaning |
 |---|---|---|
 | `AMORPHOUSPY_MACE_MODEL` | — | MACE model (`.model`) used when no `model_path` is given |
-| `AMORPHOUSPY_MACE_LAMMPS_COMMAND` | `mpiexec -n {cores} lmp -k on g {cores} -sf kk -pk kokkos newton on neigh half -in lmp.in` | LAMMPS command; `{cores}` = MPI ranks = GPUs |
+| `AMORPHOUSPY_MACE_LAMMPS_COMMAND` | `mpiexec -n {cores} lmp -k on g {gpus} -sf kk -pk kokkos newton on neigh half -in lmp.in` | LAMMPS command; `{cores}` = MPI ranks, `{gpus}` = GPUs |
 | `AMORPHOUSPY_MACE_CACHE` | `$TMPDIR/amorphouspy-mace` | Cache for extracted models |
 
 ### Model extraction
@@ -63,7 +63,7 @@ result = melt_quench_simulation(structure=atoms, potential=potential, server_kwa
 
 Precision: by default (`precision="auto"`) MD runs use the float32 pair style (about twice as fast on GPUs) and minimizations and static runs (e.g. elastic constants, phonons) use float64, following the MACE recommendation. `generate_mace_potential(..., precision="float64")` or `"float32"` fixes one precision for all runs. The configuration uses `units metal`, `atom_style atomic`, `atom_modify map yes` (required by symmetrix) and `pair_coeff * * "<model>.json" <elements>`.
 
-`server_kwargs["cores"]` is the number of MPI ranks, one per GPU. A single GPU is saturated from about 2000 atoms on, so automatic core selection keeps MACE on one GPU.
+As in executorlib resource dicts, `server_kwargs["cores"]` is the number of MPI ranks and `server_kwargs["gpus_per_core"]` the GPUs per rank (default 1 for MACE). A single GPU is saturated from about 2000 atoms on, so automatic core selection keeps MACE on one GPU. On GPU runs, the frame-averaged structural analysis uses the CPUs available to the process instead of `cores`.
 
 ---
 

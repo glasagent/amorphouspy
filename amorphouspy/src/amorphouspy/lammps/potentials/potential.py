@@ -124,6 +124,16 @@ def get_min_atoms_per_core(potential_type: str) -> int:
     return min_atoms_per_core
 
 
+def get_gpus_per_core(potential_type: str) -> int:
+    """Return the GPUs per MPI rank *potential_type* runs with (0 for CPU potentials).
+
+    Same meaning as ``gpus_per_core`` in executorlib resource dicts; GPU potential modules declare
+    ``GPUS_PER_CORE``.
+    """
+    mod = _POTENTIAL_MODULES.get(potential_type.lower())
+    return getattr(mod, "GPUS_PER_CORE", 0) if mod is not None else 0
+
+
 def _is_compatible(name: str, elements: set[str]) -> bool:
     """Check whether *elements* are jointly supported by potential *name*.
 

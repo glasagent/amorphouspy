@@ -109,6 +109,9 @@ def test_get_lammps_command_for_mace(monkeypatch):
     assert get_lammps_command({"cores": 2}, potential=potential) == (
         "mpiexec -n 2 lmp -k on g 2 -sf kk -pk kokkos newton on neigh half -in lmp.in"
     )
+    assert get_lammps_command({"cores": 2, "gpus_per_core": 2}, potential=potential).startswith(
+        "mpiexec -n 2 lmp -k on g 4 "
+    )
     monkeypatch.setenv("AMORPHOUSPY_MACE_LAMMPS_COMMAND", "/opt/lmp -k on g {cores} -sf kk -in lmp.in")
     assert get_lammps_command({"cores": 1}, potential=potential) == "/opt/lmp -k on g 1 -sf kk -in lmp.in"
     classical = generate_potential(_nas_atoms_dict(), potential_type="pmmcs")
