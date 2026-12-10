@@ -23,6 +23,7 @@ if TYPE_CHECKING:
         ElasticAnalysis,
         JobSubmission,
         StructureAnalysis,
+        VdosAnalysis,
         ViscosityAnalysis,
     )
 
@@ -254,6 +255,165 @@ def _run_elastic(submission: JobSubmission, config: ElasticAnalysis, result: dic
     return {"Cij": cij, "moduli": raw.get("moduli", {})}
 
 
+def _json_floats(values: Any) -> Any:  # noqa: ANN401
+    """Return *values* as nested lists of floats with NaN and inf replaced by ``None`` (JSON-safe)."""
+    import numpy as np
+
+    arr = np.asarray(values, dtype=float)
+    if arr.ndim == 0:
+        return float(arr) if np.isfinite(arr) else None
+    return [_json_floats(v) for v in arr] if arr.ndim > 1 else [float(v) if np.isfinite(v) else None for v in arr]
+
+
+def _json_curves(curves: dict[str, Any]) -> dict[str, Any]:
+    """Convert a ``{"total": array, grouping: {label: array}}`` dict of curves to JSON-safe lists."""
+    return {
+        key: {label: _json_floats(curve) for label, curve in value.items()}
+        if isinstance(value, dict)
+        else _json_floats(value)
+        for key, value in curves.items()
+    }
+
+
+def _vdos_infrared_summary(infrared: dict[str, Any]) -> dict[str, Any]:
+    """Keep the JSON-safe, plottable part of the infrared response of ``vdos_simulation``."""
+    import numpy as np
+
+    epsilon = np.asarray(infrared["epsilon"])
+    epsilon_sem = infrared.get("epsilon_sem")
+    summary: dict[str, Any] = {
+        "frequencies_thz": _json_floats(infrared["frequencies_thz"]),
+        "epsilon_real": _json_floats(epsilon.real),
+        "epsilon_imag": _json_floats(epsilon.imag),
+        "refractive_index": _json_floats(infrared["refractive_index"]),
+        "extinction": _json_floats(infrared["extinction"]),
+        "absorption_cm": _json_floats(infrared["absorption_cm"]),
+        "reflectivity": _json_floats(infrared["reflectivity"]),
+        "eps_inf": float(infrared["eps_inf"]),
+        "volume_a3": float(infrared["volume_a3"]),
+    }
+    if epsilon_sem is not None:
+        epsilon_sem = np.asarray(epsilon_sem)
+        summary["epsilon_imag_sem"] = _json_floats(epsilon_sem.imag)
+    return summary
+
+
+def _compact_vdos_result(raw: dict[str, Any], config: VdosAnalysis) -> dict[str, Any]:
+    """Reduce the output of ``vdos_simulation`` to JSON-safe data and add derived quantities.
+
+    Keeps the Hann-windowed VDOS (mean and block standard error, total and per group), the total and per-element
+    VACF and the run diagnostics. Drops the per-atom group indices, the per-frame thermo output and the final
+    structure. Adds the reduced VDOS g(nu)/nu^2 with its boson peak and the harmonic vibrational thermodynamics, both from
+    the windowed total VDOS (normalised to 1). Either is ``None`` (with a log message) if its post-processing fails, so
+    the MD result is never lost to it.
+    """
+    import numpy as np
+    from amorphouspy.properties.vibrational import compute_reduced_vdos, compute_vibrational_thermodynamics
+
+    frequencies = np.asarray(raw["frequencies_thz"], dtype=float)
+    window_key = "windowed" if "windowed" in raw["vdos"] else "no_window"
+    vdos = raw["vdos"][window_key]
+    total = np.clip(np.asarray(vdos["total"], dtype=float), 0.0, None)
+
+    reduced = None
+    try:
+        red = compute_reduced_vdos(frequencies, total, peak_range_thz=tuple(config.boson_peak_range_thz))
+        reduced = {
+            "reduced_vdos": _json_floats(red["reduced_vdos"]),
+            "boson_peak_thz": float(red["boson_peak_thz"]),
+            "boson_peak_height": float(red["boson_peak_height"]),
+            "peak_at_range_edge": bool(red["peak_at_range_edge"]),
+            "peak_range_thz": list(config.boson_peak_range_thz),
+        }
+    except ValueError:
+        logger.exception("Reduced VDOS failed")
+
+    thermodynamics = None
+    try:
+        thermo = compute_vibrational_thermodynamics(frequencies, total, config.thermo_temperatures)
+        thermodynamics = {
+            key: (_json_floats(value) if key != "reliable" else [bool(v) for v in value])
+            if isinstance(value, np.ndarray)
+            else value
+            for key, value in thermo.items()
+        }
+    except ValueError:
+        logger.exception("Vibrational thermodynamics failed")
+
+    vacf = raw["vacf"]
+    drift = raw.get("nve_drift", {})
+    return {
+        "frequencies_thz": _json_floats(frequencies),
+        "vdos": _json_curves(vdos),
+        "vdos_sem": _json_curves(raw["vdos_sem"][window_key]),
+        "window": raw.get("window") if window_key == "windowed" else None,
+        "normalization": raw["normalization"],
+        "lag_ps": _json_floats(raw["lag_ps"]),
+        "vacf": {"total": _json_floats(vacf["total"]), "element": _json_curves(vacf.get("element", {}))},
+        "group_counts": {
+            grouping: {label: len(indices) for label, indices in labels.items()}
+            for grouping, labels in raw["groups"].items()
+        },
+        "reduced": reduced,
+        "thermodynamics": thermodynamics,
+        "infrared": _vdos_infrared_summary(raw["infrared"]) if raw.get("infrared") else None,
+        "nve_drift": {key: _json_floats(value) for key, value in drift.items()},
+        "n_blocks": int(raw["n_blocks"]),
+        "n_frames": int(raw["n_frames"]),
+        "dt_fs": float(raw["dt_fs"]),
+        "resolution_thz": float(raw["resolution_thz"]),
+        "nyquist_thz": float(raw["nyquist_thz"]),
+        "metadata": {
+            "temperature": config.temperature,
+            "timestep": config.timestep,
+            "thermostat": config.thermostat,
+            "equilibration_steps": config.equilibration_steps,
+            "production_ps": config.production_ps,
+            "block_ps": config.block_ps,
+            "dump_every": config.dump_every,
+        },
+    }
+
+
+def _run_vdos(submission: JobSubmission, config: VdosAnalysis, result: dict) -> dict:
+    """Vibrational density of states (VACF route) on the quenched glass."""
+    from amorphouspy.lammps.potentials.potential import charges_from_potential
+    from amorphouspy.properties.vibrational import vdos_simulation
+
+    structure = result["melt_quench"]["final_structure"]
+    potential = result["structure_generation"]["potential"]
+
+    infrared = config.infrared
+    if infrared is None:
+        # Machine-learned potentials define no fixed charges, so the charge current is undefined for them.
+        try:
+            charges_from_potential(potential, structure)
+            infrared = True
+        except ValueError:
+            infrared = False
+
+    raw = vdos_simulation(
+        structure=structure,
+        potential=potential,
+        temperature_sim=config.temperature,
+        timestep=_timestep(config.timestep),
+        server_kwargs=get_lammps_server_kwargs(
+            submission.potential, submission.simulation.n_atoms, submission.simulation.cores
+        ),
+        thermostat=config.thermostat,
+        equilibration_steps=config.equilibration_steps,
+        production_ps=config.production_ps,
+        block_ps=config.block_ps,
+        dump_every=config.dump_every,
+        normalization="unit",
+        window="hann",
+        seed=config.seed,
+        infrared=infrared,
+        eps_inf=config.eps_inf,
+    )
+    return _compact_vdos_result(raw, config)
+
+
 # ---------------------------------------------------------------------------
 # Step registry
 # ---------------------------------------------------------------------------
@@ -299,6 +459,7 @@ REGISTRY: dict[str, StepSpec] = {
     ),
     "cte": StepSpec(_run_cte, display_name="CTE", lammps=True, depends_on="melt_quench"),
     "elastic": StepSpec(_run_elastic, display_name="Elastic Properties", lammps=True, depends_on="melt_quench"),
+    "vdos": StepSpec(_run_vdos, display_name="Vibrational DOS", lammps=True, depends_on="melt_quench"),
     "viscosity": StepSpec(
         _submit_viscosity, display_name="Viscosity", submits=True, lammps=True, depends_on="structure_generation"
     ),

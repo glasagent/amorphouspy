@@ -297,7 +297,7 @@ class TestStepRegistry:
 
     def test_expected_analysis_keys(self) -> None:
         """Known analysis types are registered."""
-        for name in ("structure_characterization", "cte", "elastic"):
+        for name in ("structure_characterization", "cte", "elastic", "vdos"):
             assert name in ANALYSES
 
     def test_submitters_contain_viscosity(self) -> None:

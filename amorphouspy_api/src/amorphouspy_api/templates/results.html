@@ -136,7 +136,8 @@
         {% set has_viscosity = viscosity_plots %}
         {% set has_cte = cte_plots %}
         {% set has_elastic = elastic_plots %}
-        {% if has_structure or has_analysis or has_viscosity or has_cte or has_elastic %}
+        {% set has_vdos = vdos_plots %}
+        {% if has_structure or has_analysis or has_viscosity or has_cte or has_elastic or has_vdos %}
         <div class="tab-section">
             <div class="tab-bar">
                 {% if has_structure %}
@@ -159,6 +160,11 @@
                 <button
                     class="tab-btn{% if not has_structure and not has_analysis and not has_viscosity and not has_cte %} active{% endif %}"
                     data-tab="tab-elastic">Elastic Properties</button>
+                {% endif %}
+                {% if has_vdos %}
+                <button
+                    class="tab-btn{% if not has_structure and not has_analysis and not has_viscosity and not has_cte and not has_elastic %} active{% endif %}"
+                    data-tab="tab-vdos">Vibrational DOS</button>
                 {% endif %}
             </div>
 
@@ -353,6 +359,115 @@
                     </p>
                 </div>
                 {% endif %}
+
+                {% if has_vdos %}
+                {% set vs = vdos_summary %}
+                <div class="tab-content{% if not has_structure and not has_analysis and not has_viscosity and not has_cte and not has_elastic %} active{% endif %}"
+                    id="tab-vdos">
+                    <div class="section-title">Vibrational Density of States</div>
+                    <div style="display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start;">
+                        <div style="flex: 0 0 auto; min-width: 240px;">
+                            {% if vs.boson_peak_thz is defined %}
+                            <div class="property">
+                                <span class="property-label"
+                                    title="Maximum of g(&nu;)/&nu;&sup2; within the search range">Boson peak:</span>
+                                <span class="property-value">{{ "%.2f"|format(vs.boson_peak_thz) }} THz
+                                    ({{ "%.0f"|format(vs.boson_peak_thz * 33.356) }} cm&#8315;&sup1;){% if vs.boson_peak_at_edge %}
+                                    <span title="Maximum on the edge of the search range: no peak found inside it">&#9888;</span>{% endif %}</span>
+                            </div>
+                            {% endif %}
+                            {% if vs.boson_peak_over_debye is defined %}
+                            <div class="property">
+                                <span class="property-label">Peak / Debye level:</span>
+                                <span class="property-value">{{ "%.2f"|format(vs.boson_peak_over_debye) }}</span>
+                            </div>
+                            {% endif %}
+                            {% if vs.debye_temperature_k is defined %}
+                            <div class="property">
+                                <span class="property-label"
+                                    title="From the elastic moduli and the density of the quenched glass">Debye temperature:</span>
+                                <span class="property-value">{{ "%.0f"|format(vs.debye_temperature_k) }} K</span>
+                            </div>
+                            {% endif %}
+                            {% if vs.cv_kb is defined and vs.cv_kb is not none %}
+                            <div class="property">
+                                <span class="property-label">C<sub>V</sub> ({{ vs.thermo_temperature | int }} K):</span>
+                                <span class="property-value">{{ "%.3f"|format(vs.cv_kb) }} k<sub>B</sub>/atom</span>
+                            </div>
+                            <div class="property">
+                                <span class="property-label">S ({{ vs.thermo_temperature | int }} K):</span>
+                                <span class="property-value">{{ "%.3f"|format(vs.s_kb) }} k<sub>B</sub>/atom</span>
+                            </div>
+                            {% endif %}
+                            {% if vs.zpe_mev is defined and vs.zpe_mev is not none %}
+                            <div class="property">
+                                <span class="property-label">Zero-point energy:</span>
+                                <span class="property-value">{{ "%.1f"|format(vs.zpe_mev) }} meV/atom</span>
+                            </div>
+                            {% endif %}
+                            {% if vs.nve_temperature_k is not none %}
+                            <div class="property">
+                                <span class="property-label">Mean NVE temperature:</span>
+                                <span class="property-value">{{ "%.1f"|format(vs.nve_temperature_k) }} K</span>
+                            </div>
+                            {% endif %}
+                            {% if vs.energy_drift is not none %}
+                            <div class="property">
+                                <span class="property-label">NVE energy drift:</span>
+                                <span class="property-value">{{ "%.2g"|format(vs.energy_drift) }} meV/atom/ps</span>
+                            </div>
+                            {% endif %}
+                        </div>
+                        <div style="flex: 1 1 500px; min-width: 0;">
+                            <div id="vdos-div" style="height: 480px;"></div>
+                        </div>
+                    </div>
+
+                    <div style="display: flex; gap: 20px; flex-wrap: wrap; margin-top: 20px;">
+                        {% if vdos_plots.reduced %}
+                        <div style="flex: 1 1 420px; min-width: 0;">
+                            <div id="vdos-reduced-div" style="height: 420px;"></div>
+                        </div>
+                        {% endif %}
+                        {% if vdos_plots.thermodynamics %}
+                        <div style="flex: 1 1 420px; min-width: 0;">
+                            <div id="vdos-thermo-div" style="height: 420px;"></div>
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% if vdos_plots.infrared %}
+                    <div id="vdos-ir-div" style="height: 420px; margin-top: 20px;"></div>
+                    {% endif %}
+
+                    <p style="font-size: 0.9em; color: #666; margin-top: 15px;">
+                        VDOS from the mass-weighted velocity autocorrelation function of
+                        {% if vs.n_blocks %}{{ vs.n_blocks }} consecutive NVE blocks of {{ vs.block_ps }} ps
+                        ({{ vs.production_ps }} ps total){% else %}NVE production runs{% endif %}
+                        {% if vs.temperature %}at {{ vs.temperature | int }} K{% endif %}, after constant-volume
+                        thermalisation of the quenched glass. Curves are Hann-windowed block means normalised to 1;
+                        shaded bands are &plusmn;1 block standard error
+                        {% if vs.resolution_thz %}(resolution {{ "%.2g"|format(vs.resolution_thz) }} THz,
+                        Nyquist {{ "%.0f"|format(vs.nyquist_thz) }} THz){% endif %}.
+                        Use the buttons to switch the partials between elements, oxygen species
+                        (bridging/non-bridging) and Q&#8319; species.
+                        {% if vdos_plots.reduced %}
+                        The reduced VDOS g(&nu;)/&nu;&sup2; shows the excess of low-frequency modes over the Debye
+                        continuum (boson peak);
+                        {% if vs.debye_temperature_k is defined %}the Debye level comes from the elastic moduli, and
+                        the grey band marks frequencies below the lowest mode the simulation box supports.
+                        {% else %}run the elastic analysis as well to add the Debye level.{% endif %}
+                        {% endif %}
+                        {% if vdos_plots.thermodynamics %}
+                        Thermodynamics treat each mode as a quantum harmonic oscillator; values in the grey band are
+                        below the temperature that the frequency resolution supports.
+                        {% endif %}
+                        {% if vdos_plots.infrared %}
+                        The infrared response is computed from the fluctuations of the charge current with the fixed
+                        charges of the potential (no electronic polarisation beyond &epsilon;<sub>&infin;</sub>).
+                        {% endif %}
+                    </p>
+                </div>
+                {% endif %}
             </div>
             {% endif %}
         </div>{# /.tab-section #}
@@ -419,6 +534,29 @@
         {% if elastic_plots.cij_heatmap %}
         const elasticCij = {{ elastic_plots.cij_heatmap | safe }};
         Plotly.newPlot('elastic-cij-div', elasticCij.data, elasticCij.layout, elasticPlotOpts);
+        {% endif %}
+    </script>
+    {% endif %}
+
+    {% if vdos_plots %}
+    <script>
+        const vdosPlotOpts = { responsive: true, displayModeBar: true, displaylogo: false };
+        const vdosMain = {{ vdos_plots.vdos | safe }};
+        Plotly.newPlot('vdos-div', vdosMain.data, vdosMain.layout, vdosPlotOpts);
+
+        {% if vdos_plots.reduced %}
+        const vdosReduced = {{ vdos_plots.reduced | safe }};
+        Plotly.newPlot('vdos-reduced-div', vdosReduced.data, vdosReduced.layout, vdosPlotOpts);
+        {% endif %}
+
+        {% if vdos_plots.thermodynamics %}
+        const vdosThermo = {{ vdos_plots.thermodynamics | safe }};
+        Plotly.newPlot('vdos-thermo-div', vdosThermo.data, vdosThermo.layout, vdosPlotOpts);
+        {% endif %}
+
+        {% if vdos_plots.infrared %}
+        const vdosIR = {{ vdos_plots.infrared | safe }};
+        Plotly.newPlot('vdos-ir-div', vdosIR.data, vdosIR.layout, vdosPlotOpts);
         {% endif %}
     </script>
     {% endif %}
