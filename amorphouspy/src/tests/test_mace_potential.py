@@ -49,6 +49,7 @@ def test_generate_potential_mace_config():
         ("auto", "symmetrix/mace/foundation/float32", "symmetrix/mace/foundation"),
         ("float32", "symmetrix/mace/foundation/float32", "symmetrix/mace/foundation/float32"),
         ("float64", "symmetrix/mace/foundation", "symmetrix/mace/foundation"),
+        ("float32-mixed", "symmetrix/mace/foundation/float32-mixed", "symmetrix/mace/foundation/float32-mixed"),
     ],
 )
 def test_mace_precision_per_calc_mode(precision, md_style, minimize_style):

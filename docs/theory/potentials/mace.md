@@ -61,7 +61,7 @@ potential = generate_potential(structure_dict, potential_type="mace", model_path
 result = melt_quench_simulation(structure=atoms, potential=potential, server_kwargs={"cores": 1})
 ```
 
-Precision: by default (`precision="auto"`) MD runs use the float32 pair style (about twice as fast on GPUs) and minimizations and static runs (e.g. elastic constants, phonons) use float64, following the MACE recommendation. `generate_mace_potential(..., precision="float64")` or `"float32"` fixes one precision for all runs. The configuration uses `units metal`, `atom_style atomic`, `atom_modify map yes` (required by symmetrix) and `pair_coeff * * "<model>.json" <elements>`.
+Precision: by default (`precision="auto"`) MD runs use the float32 pair style (about twice as fast on GPUs) and minimizations and static runs (e.g. elastic constants, phonons) use float64, following the MACE recommendation. `generate_mace_potential(..., precision="float64")`, `"float32"` or `"float32-mixed"` fixes one precision for all runs. `"float32-mixed"` (GPU only) runs the GEMMs on fp16 tensor cores, about 1.3x faster than float32; it scales each GEMM over the whole system, so a single extremely close contact degrades all forces. The configuration uses `units metal`, `atom_style atomic`, `atom_modify map yes` (required by symmetrix) and `pair_coeff * * "<model>.json" <elements>`.
 
 As in executorlib resource dicts, `server_kwargs["cores"]` is the number of MPI ranks and `server_kwargs["gpus_per_core"]` the GPUs per rank (default 1 for MACE). A single GPU is saturated from about 2000 atoms on, so automatic core selection keeps MACE on one GPU. On GPU runs, the frame-averaged structural analysis uses the CPUs available to the process instead of `cores`.
 
