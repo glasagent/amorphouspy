@@ -61,7 +61,7 @@ potential = generate_potential(structure_dict, potential_type="mace", model_path
 result = melt_quench_simulation(structure=atoms, potential=potential, server_kwargs={"cores": 1})
 ```
 
-`generate_mace_potential(..., precision="float32")` selects the fp32 pair style, about twice as fast on GPUs. The configuration uses `units metal`, `atom_style atomic`, `atom_modify map yes` (required by symmetrix) and `pair_coeff * * "<model>.json" <elements>`.
+Precision: by default (`precision="auto"`) MD runs use the float32 pair style (about twice as fast on GPUs) and minimizations and static runs (e.g. elastic constants, phonons) use float64, following the MACE recommendation. `generate_mace_potential(..., precision="float64")` or `"float32"` fixes one precision for all runs. The configuration uses `units metal`, `atom_style atomic`, `atom_modify map yes` (required by symmetrix) and `pair_coeff * * "<model>.json" <elements>`.
 
 `server_kwargs["cores"]` is the number of MPI ranks, one per GPU. A single GPU is saturated from about 2000 atoms on, so automatic core selection keeps MACE on one GPU.
 

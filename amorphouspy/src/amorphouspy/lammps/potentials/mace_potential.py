@@ -52,6 +52,10 @@ COMMAND_ENV = "AMORPHOUSPY_MACE_LAMMPS_COMMAND"
 
 DEFAULT_LAMMPS_COMMAND = "mpiexec -n {cores} lmp -k on g {cores} -sf kk -pk kokkos newton on neigh half -in lmp.in"
 
+_FP64_STYLE = "symmetrix/mace/foundation"
+_FP32_STYLE = f"{_FP64_STYLE}/float32"
+_AUTO_MARKER = "# precision auto: float32 for MD, float64 for minimization and static runs\n"
+
 # One MPI rank per GPU. A single GPU is saturated from ~2000 atoms on (A100/H100, flat throughput
 # per atom up to 10k atoms), so automatic core selection keeps MACE on one GPU; request more
 # explicitly for very large systems.
@@ -86,7 +90,7 @@ def generate_mace_potential(
     atoms_dict: dict,
     *,
     model_path: str | Path | None = None,
-    precision: str = "float64",
+    precision: str = "auto",
 ) -> pd.DataFrame:
     """Generate a LAMMPS ``pair_style symmetrix/mace/foundation`` configuration.
 
@@ -95,21 +99,22 @@ def generate_mace_potential(
         model_path: MACE model (``.model``) to extract at run time, or an already extracted
             symmetrix ``.json`` covering all elements. Must exist where LAMMPS runs. None uses
             ``$AMORPHOUSPY_MACE_MODEL`` at run time.
-        precision: ``"float64"`` or ``"float32"`` (about 2x faster on GPUs).
+        precision: ``"auto"`` (float32 for MD, float64 for minimization and static runs, as
+            recommended for MACE), ``"float64"``, or ``"float32"`` (about 2x faster on GPUs).
 
     Returns:
         Single-row DataFrame with LAMMPS config lines in the ``Config`` column.
 
     Raises:
-        ValueError: If *precision* is not ``"float64"`` or ``"float32"``.
+        ValueError: If *precision* is not ``"auto"``, ``"float64"`` or ``"float32"``.
 
     Example:
         >>> mace_pot = generate_mace_potential(struct_dict)
         >>> mace_pot = generate_mace_potential(struct_dict, model_path="/models/mace-mp-0b3-medium.model")
 
     """
-    if precision not in ("float64", "float32"):
-        msg = f"precision must be 'float64' or 'float32', got '{precision}'"
+    if precision not in ("auto", "float64", "float32"):
+        msg = f"precision must be 'auto', 'float64' or 'float32', got '{precision}'"
         raise ValueError(msg)
 
     types = get_element_types_dict(atoms_dict["atoms"])
@@ -122,7 +127,8 @@ def generate_mace_potential(
         model_file = model_file_name(model_path, species)
         source = str(Path(model_path).expanduser().resolve()) if model_path is not None else ""
 
-    pair_style = "symmetrix/mace/foundation" + ("/float32" if precision == "float32" else "")
+    # "auto" is written as the MD (float32) style; for_calc_mode() switches other runs to float64.
+    pair_style = _FP64_STYLE if precision == "float64" else _FP32_STYLE
     lines = [
         "# MACE machine-learned potential via symmetrix\n",
         "# https://github.com/wcwitt/symmetrix\n",
@@ -138,6 +144,8 @@ def generate_mace_potential(
     lines.extend(f"group {elem} type {types[elem]}\n" for elem in species)
 
     lines.append("\n### MACE Potential ###\n")
+    if precision == "auto":
+        lines.append(_AUTO_MARKER)
     lines.append(f"pair_style {pair_style}\n")
     lines.append(f'pair_coeff * * "{model_file}" {" ".join(species)}\n')
 
@@ -159,6 +167,19 @@ def generate_mace_potential(
 def is_mace(potential: object) -> bool:
     """Return True if *potential* is a DataFrame from :func:`generate_mace_potential`."""
     return isinstance(potential, pd.DataFrame) and not potential.empty and potential["Name"].iloc[0] == NAME
+
+
+def for_calc_mode(potential: pd.DataFrame, calc_mode: str) -> pd.DataFrame:
+    """Return *potential* with the precision for *calc_mode* (``"md"``, ``"minimize"``, ``"static"``).
+
+    Only potentials generated with ``precision="auto"`` change: minimization and static runs get
+    the float64 pair style, MD keeps float32.
+    """
+    config = potential["Config"].iloc[0]
+    if calc_mode == "md" or _AUTO_MARKER not in config:
+        return potential
+    fp64 = [f"pair_style {_FP64_STYLE}\n" if line == f"pair_style {_FP32_STYLE}\n" else line for line in config]
+    return potential.iloc[:1].assign(Config=[fp64])
 
 
 def lammps_command(cores: int = 1) -> str:

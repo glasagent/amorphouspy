@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from amorphouspy.lammps.potentials import mace_potential
-from amorphouspy.lammps.potentials.mace_potential import generate_mace_potential, prepare_run_directory
+from amorphouspy.lammps.potentials.mace_potential import for_calc_mode, generate_mace_potential, prepare_run_directory
 from amorphouspy.lammps.potentials.potential import generate_potential
 from amorphouspy.lammps.runner import get_lammps_command
 
@@ -38,15 +38,30 @@ def test_generate_potential_mace_config():
     species = potential["Species"].iloc[0]
     # lammpsparser places the potential's units line before read_data (atom_modify map is not allowed after it)
     assert any(line.startswith("units metal\natom_modify map yes") for line in config)
-    assert "pair_style symmetrix/mace/foundation\n" in config
+    assert "pair_style symmetrix/mace/foundation/float32\n" in config
     name = f"mace-mp-0b3-medium-{'-'.join(sorted(species))}.json"
     assert f'pair_coeff * * "{name}" {" ".join(species)}\n' in config
 
 
-def test_generate_mace_potential_float32_and_invalid_precision():
-    """float32 selects the fp32 pair style; other precisions are rejected."""
-    config = generate_mace_potential(_nas_atoms_dict(), precision="float32")["Config"].iloc[0]
-    assert "pair_style symmetrix/mace/foundation/float32\n" in config
+@pytest.mark.parametrize(
+    ("precision", "md_style", "minimize_style"),
+    [
+        ("auto", "symmetrix/mace/foundation/float32", "symmetrix/mace/foundation"),
+        ("float32", "symmetrix/mace/foundation/float32", "symmetrix/mace/foundation/float32"),
+        ("float64", "symmetrix/mace/foundation", "symmetrix/mace/foundation"),
+    ],
+)
+def test_mace_precision_per_calc_mode(precision, md_style, minimize_style):
+    """Auto precision runs MD in float32 and minimization/static runs in float64; explicit ones are kept."""
+    potential = generate_mace_potential(_nas_atoms_dict(), precision=precision)
+    assert f"pair_style {md_style}\n" in for_calc_mode(potential, "md")["Config"].iloc[0]
+    for mode in ("minimize", "static"):
+        assert f"pair_style {minimize_style}\n" in for_calc_mode(potential, mode)["Config"].iloc[0]
+    assert f"pair_style {md_style}\n" in potential["Config"].iloc[0]  # input left unchanged
+
+
+def test_generate_mace_potential_invalid_precision():
+    """Unknown precisions are rejected."""
     with pytest.raises(ValueError, match="precision"):
         generate_mace_potential(_nas_atoms_dict(), precision="float16")
 

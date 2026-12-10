@@ -81,6 +81,7 @@ def run_lammps_with_error_capture(working_directory: str, **kwargs: Any) -> dict
         The parsed LAMMPS output dictionary.
     """
     if mace_potential.is_mace(kwargs.get("potential")):
+        kwargs["potential"] = mace_potential.for_calc_mode(kwargs["potential"], kwargs.get("calc_mode", "static"))
         mace_potential.prepare_run_directory(kwargs["potential"], working_directory)
     try:
         with warnings.catch_warnings():
