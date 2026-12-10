@@ -78,4 +78,3 @@ MACE uses the same protocol as GRACE-FS (see [GRACE-FS](grace.md#melt-quench-pro
 - **GPU build required**: the conda-forge LAMMPS of the pixi environment has no symmetrix.
 - **Short distances**: symmetrix stops with "a pair is closer than the model's r_min" (0.5 Å by default) if atoms collapse.
 - **No per-atom virial**: the foundation pair styles do not compute per-atom stress (`compute stress/atom`).
-- **API**: the API always sends its own `quench_rate` (default `1e12` K/s), so MACE jobs submitted through the API cool at 1 K/ps unless `quench_rate` is set.

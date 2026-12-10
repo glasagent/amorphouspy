@@ -257,12 +257,44 @@ def test_submit_job_resolves_timestep(
     assert elastic["timestep"] == (expected if "timestep" not in simulation else 0.5)
 
 
+@pytest.mark.parametrize(
+    ("composition", "potential", "simulation", "expected"),
+    [
+        ({"SiO2": 75, "Na2O": 25}, "pmmcs", {}, 1e12),
+        ({"SiO2": 70, "Na2O": 20, "H2O": 10}, "mace", {"target_density": 2.4}, 1e13),
+        ({"SiO2": 70, "Na2O": 20, "H2O": 10}, "mace", {"target_density": 2.4, "quench_rate": 5e12}, 5e12),
+    ],
+)
+def test_submit_job_resolves_quench_rate(
+    composition: dict[str, float], potential: str, simulation: dict[str, float], expected: float
+) -> None:
+    """An unset quench rate defaults to the potential's melt-quench protocol rate; explicit values are kept."""
+    mock_future = MagicMock()
+    mock_future.done.return_value = True
+    mock_future.exception.return_value = None
+    mock_future.result.return_value = _mock_result()
+
+    with (
+        patch("amorphouspy_api.routers.jobs_helpers.get_executor") as mock_exe,
+        patch("amorphouspy_api.routers.jobs_helpers.submit_pipeline", return_value=mock_future),
+    ):
+        mock_exe.return_value.shutdown = MagicMock()
+        resp = client.post(
+            "/jobs",
+            json={"composition": composition, "potential": potential, "simulation": simulation},
+        )
+
+    assert resp.status_code == 200, resp.text
+    settings = client.get(f"/jobs/{resp.json()['id']}/settings").json()["settings"]
+    assert settings["simulation"]["quench_rate"] == expected
+
+
 def test_submit_job_returns_cached() -> None:
     """Test that submitting a duplicate request returns the cached job."""
     from amorphouspy.fabrication.composition import extract_composition
     from amorphouspy.fabrication.density import get_glass_density_from_model
     from amorphouspy_api.models import Composition, JobSubmission
-    from amorphouspy_api.routers.jobs import _resolve_timesteps
+    from amorphouspy_api.routers.jobs import _resolve_quench_rate, _resolve_timesteps
     from amorphouspy_api.routers.jobs_helpers import _job_hash
 
     # Build the same submission the client will send, mirroring the
@@ -272,6 +304,7 @@ def test_submit_job_returns_cached() -> None:
     sub.composition = Composition({ox: frac * 100 for ox, frac in normalised.items()})
     sub.simulation.target_density = get_glass_density_from_model(sub.composition.root)
     _resolve_timesteps(sub)
+    _resolve_quench_rate(sub)
     norm = sub.composition.canonical
     real_hash = _job_hash(sub, norm)
 

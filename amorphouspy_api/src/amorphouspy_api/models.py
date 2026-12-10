@@ -406,7 +406,10 @@ class MeltQuenchParams(BaseModel):
         default=None,
         description="Melt temperature in K; None = protocol default",
     )
-    quench_rate: float = Field(default=1e12, description="Quench rate in K/s")
+    quench_rate: float | None = Field(
+        default=None,
+        description="Quench rate in K/s; None = protocol default (1e13 for grace and mace, 1e12 otherwise)",
+    )
     n_atoms: int = Field(default=6000, description="Number of atoms")
     cores: int | None = Field(
         default=None,

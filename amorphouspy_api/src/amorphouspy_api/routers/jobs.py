@@ -28,6 +28,7 @@ from typing import Annotated
 from uuid import uuid4
 
 from amorphouspy.fabrication import extract_composition
+from amorphouspy.fabrication.meltquench_protocols import DEFAULT_COOLING_RATES
 from ase.io import write as ase_write
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse, Response
@@ -213,6 +214,12 @@ def _resolve_timesteps(submission: JobSubmission) -> None:
             params.timestep = dt
 
 
+def _resolve_quench_rate(submission: JobSubmission) -> None:
+    """Fill an unset (``None``) quench rate with the melt-quench protocol default of the potential."""
+    if submission.simulation.quench_rate is None:
+        submission.simulation.quench_rate = DEFAULT_COOLING_RATES.get(submission.potential, 1e12)
+
+
 def _return_cached_job(cached: Job, submission: JobSubmission, store) -> JobCreatedResponse:
     """Return an already-completed job, merging any new tags."""
     logger.info("Returning cached job %s", cached.job_id)
@@ -267,8 +274,9 @@ def submit_job(
     # Validate potential / auto-select if default doesn't fit
     _validate_or_select_potential(submission)
 
-    # Resolve before hashing so jobs with explicit and default timesteps share a cache key
+    # Resolve before hashing so jobs with explicit and default values share a cache key
     _resolve_timesteps(submission)
+    _resolve_quench_rate(submission)
 
     # Resolve target density: predict from model if not supplied, fail fast
     # if the model cannot handle the composition.
