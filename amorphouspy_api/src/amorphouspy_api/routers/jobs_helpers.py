@@ -479,7 +479,7 @@ def _find_analysis_params(request_data: dict | None, analysis_type: str) -> dict
 
 
 def _add_optional_analyses(context: dict, result_data: dict, request_data: dict | None = None) -> None:
-    """Populate context with viscosity / CTE / elastic plots if available."""
+    """Populate context with viscosity / CTE / elastic / VDOS plots if available."""
     import json
 
     from amorphouspy_api.visualization.cte import prepare_cte_plots
@@ -546,6 +546,23 @@ def _add_optional_analyses(context: dict, result_data: dict, request_data: dict 
             "temperature": ep.get("temperature", 300.0),
             "production_ns": e_prod_steps * e_timestep / 1e6,
         }
+
+    _add_vdos_context(context, result_data)
+
+
+def _add_vdos_context(context: dict, result_data: dict) -> None:
+    """Populate context with VDOS plots, adding the Debye level when elastic moduli are available."""
+    from amorphouspy_api.visualization.vdos import compute_debye, prepare_vdos_plots
+
+    vdos_data = result_data.get("vdos")
+    if not vdos_data:
+        return
+    moduli = (result_data.get("elastic") or {}).get("moduli")
+    mq = result_data.get("melt_quench") or {}
+    debye = compute_debye(mq.get("final_structure"), moduli)
+    vdos_plots = prepare_vdos_plots(vdos_data, debye)
+    context["vdos_summary"] = vdos_plots.pop("summary")
+    context["vdos_plots"] = vdos_plots
 
 
 def _extract_atomic_numbers(final_structure: dict[str, Any] | str | None) -> list[int] | None:

@@ -289,6 +289,69 @@ class ElasticAnalysis(BaseModel):
     strain: float = Field(default=1e-3, description="Strain magnitude for finite differences")
 
 
+class VdosAnalysis(BaseModel):
+    """Configuration for the vibrational density of states (VDOS) from MD.
+
+    Thermalises the quenched glass at constant volume, then runs consecutive
+    NVE blocks and computes the VDOS from the velocity autocorrelation
+    function, in total and per atom group (element, oxygen class, Qⁿ), with
+    block standard errors. From the Hann-windowed total VDOS it derives the
+    reduced VDOS g(nu)/nu^2 (boson peak) and the harmonic vibrational
+    thermodynamics, and, for potentials with fixed charges, the infrared
+    dielectric response.
+    """
+
+    type: Literal["vdos"] = "vdos"
+    temperature: float = Field(default=300.0, gt=0, description="Simulation temperature in K")
+    timestep: float | None = Field(
+        default=None, description="MD timestep in fs; None = 0.5 fs if the composition contains H, else 1.0 fs"
+    )
+    thermostat: Literal["nose_hoover", "langevin"] = Field(
+        default="nose_hoover", description="Thermostat of the NVT equilibration stage"
+    )
+    equilibration_steps: int = Field(default=100_000, ge=0, description="NVT equilibration steps before production")
+    production_ps: float = Field(default=200.0, gt=0, description="Total NVE production in ps; a multiple of block_ps")
+    block_ps: float = Field(
+        default=10.0, gt=0, description="Length of one NVE block in ps; sets the frequency resolution 1/block_ps THz"
+    )
+    dump_every: int = Field(
+        default=5,
+        ge=1,
+        description="Velocity sampling interval in MD steps; the Nyquist frequency is 1/(2 · timestep · dump_every)",
+    )
+    boson_peak_range_thz: tuple[float, float] = Field(
+        default=(0.5, 5.0), description="Frequency range in THz searched for the boson peak of g(nu)/nu^2"
+    )
+    thermo_temperatures: list[float] = Field(
+        default_factory=lambda: [float(t) for t in range(0, 1525, 25)],
+        description="Temperatures in K for the harmonic vibrational thermodynamics (Cv, S, U, F)",
+    )
+    infrared: bool | None = Field(
+        default=None,
+        description=(
+            "Compute the infrared dielectric response from the charge current; "
+            "None = only if the potential defines fixed charges"
+        ),
+    )
+    eps_inf: float = Field(
+        default=1.0, gt=0, description="High-frequency dielectric constant ε∞ of the infrared response"
+    )
+    seed: int = Field(default=12345, ge=0, description="Random seed for the initial velocities")
+
+    @model_validator(mode="after")
+    def validate_blocks(self) -> "VdosAnalysis":
+        """Check that the production is a whole number of blocks and the peak range is ordered."""
+        n_blocks = self.production_ps / self.block_ps
+        if abs(n_blocks - round(n_blocks)) > 1e-9 or round(n_blocks) < 1:
+            msg = f"production_ps ({self.production_ps}) must be a positive multiple of block_ps ({self.block_ps})"
+            raise ValueError(msg)
+        low, high = self.boson_peak_range_thz
+        if not 0 <= low < high:
+            msg = f"boson_peak_range_thz must satisfy 0 <= low < high, got {self.boson_peak_range_thz}"
+            raise ValueError(msg)
+        return self
+
+
 class _CTEBase(BaseModel):
     """Shared CTE simulation parameters."""
 
@@ -367,6 +430,7 @@ Analysis = Annotated[
     Annotated[StructureAnalysis, Tag("structure_characterization")]
     | Annotated[ViscosityAnalysis, Tag("viscosity")]
     | Annotated[ElasticAnalysis, Tag("elastic")]
+    | Annotated[VdosAnalysis, Tag("vdos")]
     | Annotated[CTEFluctuations, Tag("cte_fluctuations")]
     | Annotated[CTETemperatureScan, Tag("cte_temperature_scan")],
     Discriminator(_analysis_tag),
@@ -537,7 +601,13 @@ class JobSubmission(BaseModel):
     )
     simulation: MeltQuenchParams = Field(default_factory=MeltQuenchParams)
     analyses: list[Analysis] = Field(  # type: ignore[ty:invalid-assignment]
-        default_factory=lambda: [StructureAnalysis(), ViscosityAnalysis(), CTEFluctuations(), ElasticAnalysis()],
+        default_factory=lambda: [
+            StructureAnalysis(),
+            ViscosityAnalysis(),
+            CTEFluctuations(),
+            ElasticAnalysis(),
+            VdosAnalysis(),
+        ],
         description="Analyses to run; defaults to all available",
     )
     electrostatics: ElectrostaticsParams = Field(
@@ -607,7 +677,7 @@ class JobProgress(BaseModel):
     melt_quench: StepStatus = StepStatus.PENDING
     analyses: dict[str, StepStatus] = Field(
         default_factory=dict,
-        description="Progress of each analysis (structure_characterization, viscosity, cte, elastic, …)",
+        description="Progress of each analysis (structure_characterization, viscosity, cte, elastic, vdos, …)",
     )
 
 
@@ -650,7 +720,7 @@ class JobResultsResponse(BaseModel):
     composition: Composition
     analyses: dict[str, dict] = Field(
         default_factory=dict,
-        description="Results keyed by analysis type (structure_characterization, viscosity, cte, elastic, …)",
+        description="Results keyed by analysis type (structure_characterization, viscosity, cte, elastic, vdos, …)",
     )
     visualization_url: str = Field(
         default="",
