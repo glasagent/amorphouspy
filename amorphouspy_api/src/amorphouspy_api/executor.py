@@ -158,7 +158,7 @@ def get_lammps_resource_dict(potential: str, n_atoms: int, cores: int | None = N
     GPU count, i.e. LAMMPS ranks x GPUs per rank.  (In ``server_kwargs`` the same key
     means GPUs per MPI rank, see :func:`get_lammps_server_kwargs`.)  executorlib's
     pysqa spawner drops this key before rendering the submission template, so it does
-    not change the Slurm (or Azure) request; it is kept in the cached task so GPU
+    not change the Slurm request; it is kept in the cached task so GPU
     hours can be reported.
 
     Args:

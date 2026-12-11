@@ -296,7 +296,7 @@ class TestTimingIntegration:
         _write_cache(
             tmp_path / "abc_melt_quench_o.h5",
             runtime=7200.0,
-            resource_dict={"cores": 1, "threads_per_core": 2, "gpus_per_core": 2, "partition": "azure:gpu-a100"},
+            resource_dict={"cores": 1, "threads_per_core": 2, "gpus_per_core": 2, "partition": "gpu"},
             deps=["abc_structure_generation_o.h5"],
         )
         self._patch_cache_dir(monkeypatch, tmp_path)
@@ -304,7 +304,7 @@ class TestTimingIntegration:
         ctx = prepare_timing_context("abc")
         # 7200 s x 1 worker x 2 GPUs (2 ranks x 1 GPU each) = 4 GPU-h.
         assert ctx["total_gpu_hours"] == "4.0 GPU-h"
-        assert ctx["gpu_partitions"] == ["azure:gpu-a100"]
+        assert ctx["gpu_partitions"] == ["gpu"]
         assert [item["gpu"] for item in ctx["step_timings"]] == [False, True, False]
 
     def test_step_rows_ordered_and_named(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
