@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from sqlalchemy import JSON, DateTime, Index, String, create_engine, func, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, load_only, mapped_column, sessionmaker
 from sqlalchemy.orm import defer as _defer
 from sqlalchemy.pool import NullPool
@@ -150,8 +151,24 @@ class JobStore:
         )
         self.SessionLocal = sessionmaker(bind=self.engine)
         Base.metadata.create_all(bind=self.engine)
+        self._enable_wal()
         self._ensure_indexes()
         logger.info("Initialised job store: %s", db_path)
+
+    def _enable_wal(self) -> None:
+        """Switch the database to write-ahead logging (persistent, idempotent).
+
+        In WAL mode readers never wait for the (background) writer, so API
+        reads stay fast while results are ingested. Requires a local
+        filesystem; on failure (e.g. the DB is locked) the current journal
+        mode is kept.
+        """
+        try:
+            with self.engine.connect() as conn:
+                mode = conn.exec_driver_sql("PRAGMA journal_mode=WAL").scalar()
+            logger.info("SQLite journal mode: %s", mode)
+        except OperationalError as exc:
+            logger.warning("Could not enable WAL journal mode: %s", exc)
 
     def _ensure_indexes(self) -> None:
         """Create indexes that may be missing on a pre-existing database.
@@ -232,9 +249,18 @@ class JobStore:
         job_id: str,
         *,
         trajectory_storage_mode: MeltQuenchTrajectoryStorageMode = MeltQuenchTrajectoryStorageMode.LAST_FRAME_ALL_DATA,
+        expected_status: str | None = None,
         **fields: object,
-    ) -> None:
+    ) -> bool:
         """Update arbitrary columns on a job record.
+
+        With *expected_status* the update is a compare-and-swap: it is only
+        applied if the job still has that status (e.g. a job cancelled while
+        its results were being ingested is left untouched).
+
+        Returns:
+            True if the job was updated, False if it does not exist or its
+            status differs from *expected_status*.
 
         For ``result_data`` updates, this method also applies the melt-quench
         trajectory persistence dataflow:
@@ -247,8 +273,8 @@ class JobStore:
         """
         with self.session() as s:
             job = s.get(Job, job_id)
-            if job is None:
-                return
+            if job is None or (expected_status is not None and job.status != expected_status):
+                return False
             for k, val in fields.items():
                 # Serialise ASE Atoms if present inside result_data
                 effective = _serialise_atoms_in_result(val) if k == "result_data" and isinstance(val, dict) else val
@@ -268,8 +294,15 @@ class JobStore:
                         job.simulation_history = history
                 setattr(job, k, effective)
             s.commit()
+            return True
 
     # -- query helpers ------------------------------------------------------
+
+    def running_job_ids(self) -> list[str]:
+        """Return the IDs of all jobs with status ``running`` (oldest first)."""
+        with self.session() as s:
+            rows = s.query(Job.job_id).filter(Job.status == "running").order_by(Job.created_at).all()
+            return [r[0] for r in rows]
 
     def find_by_hash(self, request_hash: str) -> list[Job]:
         """Return all jobs with this request_hash (any status)."""
