@@ -17,6 +17,7 @@ from amorphouspy.fabrication import (
     plan_system,
 )
 from amorphouspy.fabrication.meltquench import extract_equilibration_frames, melt_quench_simulation
+from amorphouspy.fabrication.qsq import QSQSettings
 from amorphouspy.lammps.io import frames_from_melt_quench_result, load_lammps_dump, structure_from_parsed_output
 from amorphouspy.lammps.md import md_simulation
 from amorphouspy.lammps.potentials._config import DsfConfig, EwaldConfig, InteractionConfig, PppmConfig, WolfConfig
@@ -84,6 +85,7 @@ __all__ = [
     "EwaldConfig",
     "InteractionConfig",
     "PppmConfig",
+    "QSQSettings",
     "WolfConfig",
     "analyze_structure",
     "average_over_frames",

@@ -17,6 +17,7 @@ import pandas as pd
 from ase.atoms import Atoms
 
 from amorphouspy.fabrication.pre_equilibration import DEFAULT_PRE_EQUILIBRATION_SEED, pre_equilibration_fix_override
+from amorphouspy.fabrication.qsq import QSQSettings, qsq_cooling_stage
 from amorphouspy.lammps.runner import Thermostat, thermostat_ensembles
 
 # Default melt temperatures per protocol (K)
@@ -72,6 +73,9 @@ class MeltQuenchParams:
             already equilibrated.
         pre_equilibration_seed: Seed of the Langevin random forces of the
             pre-equilibration stage.
+        qsq: Settings for quasi-slow quenching. If set, the cooling stage of
+            every protocol is replaced by QSQ (see :mod:`amorphouspy.fabrication.qsq`);
+            ``None`` (default) keeps the protocol's linear cooling ramp.
 
     """
 
@@ -90,6 +94,7 @@ class MeltQuenchParams:
     equilibration_steps: int | None = None
     pre_equilibrate: bool = True
     pre_equilibration_seed: int = DEFAULT_PRE_EQUILIBRATION_SEED
+    qsq: QSQSettings | None = None
 
 
 def _pre_equilibration_stage(
@@ -136,6 +141,28 @@ def _pre_equilibration_stage(
     return structure
 
 
+def _cooling_stage(run: Callable[..., Any], params: MeltQuenchParams, **kwargs: Any) -> tuple[Atoms, dict]:  # noqa: ANN401
+    """Run the protocol's cooling stage: its linear ramp (*kwargs*), or QSQ if ``params.qsq`` is set.
+
+    *kwargs* are the arguments of the protocol's linear ramp from
+    ``temperature_high`` to ``temperature_low``. With QSQ they are only used for
+    the optional linear part above ``params.qsq.temperature_start``; the QSQ
+    cycles themselves always run NVT-MD + ``box/relax`` minimisation.
+    """
+    if params.qsq is None:
+        return run(**kwargs)
+    structure = kwargs.pop("structure")
+    return qsq_cooling_stage(
+        run,
+        structure,
+        temperature_high=params.temperature_high,
+        temperature_low=params.temperature_low,
+        cooling_steps=params.cooling_steps,
+        settings=params.qsq,
+        linear_kwargs=kwargs,
+    )
+
+
 def pmmcs_protocol(runner: Callable[..., Any], params: MeltQuenchParams) -> tuple[Atoms, list[dict | None]]:
     """Execute the simulation PMMCS protocol.
 
@@ -180,7 +207,9 @@ def pmmcs_protocol(runner: Callable[..., Any], params: MeltQuenchParams) -> tupl
     history.append(parsed.get("generic", None))
 
     # Stage 2: Cooling from high to low T
-    structure, parsed = run(
+    structure, parsed = _cooling_stage(
+        run,
+        params,
         structure=structure,
         temperature=params.temperature_high,
         temperature_end=params.temperature_low,
@@ -248,7 +277,9 @@ def bmp_protocol(runner: Callable[..., Any], params: MeltQuenchParams) -> tuple[
     history.append(parsed.get("generic", None))
 
     # Stage 2: Cooling from high to low T
-    structure, parsed = run(
+    structure, parsed = _cooling_stage(
+        run,
+        params,
         structure=structure,
         temperature=params.temperature_high,
         temperature_end=params.temperature_low,
@@ -317,7 +348,9 @@ def bjp_protocol(runner: Callable[..., Any], params: MeltQuenchParams) -> tuple[
     history.append(parsed.get("generic", None))
 
     # Stage 2: Cooling from high to low T
-    structure, parsed = run(
+    structure, parsed = _cooling_stage(
+        run,
+        params,
         structure=structure,
         temperature=params.temperature_high,
         temperature_end=params.temperature_low,
@@ -402,7 +435,9 @@ def shik_protocol(runner: Callable[..., Any], params: MeltQuenchParams) -> tuple
     history.append(parsed.get("generic", None))
 
     # Stage 3: Quenching temperature_high -> temperature_low in NPT
-    structure, parsed = run(
+    structure, parsed = _cooling_stage(
+        run,
+        params,
         structure=structure,
         temperature=params.temperature_high,
         temperature_end=params.temperature_low,
@@ -474,7 +509,9 @@ def du_teter_protocol(runner: Callable[..., Any], params: MeltQuenchParams) -> t
     history.append(parsed.get("generic", None))
 
     # Stage 2: Cooling from high to low T
-    structure, parsed = run(
+    structure, parsed = _cooling_stage(
+        run,
+        params,
         structure=structure,
         temperature=params.temperature_high,
         temperature_end=params.temperature_low,
@@ -589,7 +626,9 @@ def yang2026_protocol(runner: Callable[..., Any], params: MeltQuenchParams) -> t
     history.append(parsed.get("generic", None))
 
     # Stage 5: cooling T_high → 300 K at 1 K/ps, NPT P = 0
-    structure, parsed = run(
+    structure, parsed = _cooling_stage(
+        run,
+        params,
         structure=structure,
         temperature=params.temperature_high,
         temperature_end=params.temperature_low,
@@ -682,7 +721,9 @@ def grace_protocol(runner: Callable[..., Any], params: MeltQuenchParams) -> tupl
     history.append(parsed.get("generic", None))
 
     # Stage 3: cooling T_high → T_low, NPT P = 0
-    structure, parsed = run(
+    structure, parsed = _cooling_stage(
+        run,
+        params,
         structure=structure,
         temperature=params.temperature_high,
         temperature_end=params.temperature_low,

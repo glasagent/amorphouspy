@@ -18,6 +18,7 @@ from amorphouspy.fabrication.meltquench_protocols import (
     MeltQuenchParams,
 )
 from amorphouspy.fabrication.pre_equilibration import DEFAULT_PRE_EQUILIBRATION_SEED
+from amorphouspy.fabrication.qsq import QSQSettings
 from amorphouspy.lammps.runner import Thermostat, _run_lammps_md
 
 
@@ -38,6 +39,7 @@ def melt_quench_simulation(
     tmp_working_directory: str | Path | None = None,
     pre_equilibrate: bool = True,
     pre_equilibration_seed: int = DEFAULT_PRE_EQUILIBRATION_SEED,
+    qsq: QSQSettings | None = None,
 ) -> dict:  # pylint: disable=too-many-positional-arguments
     """Perform a melt-quench simulation using LAMMPS.
 
@@ -73,6 +75,10 @@ def melt_quench_simulation(
             structures; set to False when the starting structure is already equilibrated.
         pre_equilibration_seed: Seed of the Langevin random forces of the pre-equilibration
             stage. Independent of `seed`, which initializes the velocities of the melt stage.
+        qsq: Quasi-slow-quenching settings. If given, the cooling stage uses QSQ
+            (NVT-MD and box-relaxing minimisation every `qsq.temperature_step` K,
+            see :mod:`amorphouspy.fabrication.qsq`) instead of a linear ramp; the
+            MD-only cooling rate stays `cooling_rate`. None (default) cools linearly.
 
     Returns:
         A dictionary containing the simulation steps and temperature data.
@@ -135,6 +141,7 @@ def melt_quench_simulation(
         equilibration_steps=equilibration_steps,
         pre_equilibrate=pre_equilibrate,
         pre_equilibration_seed=pre_equilibration_seed,
+        qsq=qsq,
     )
 
     # Run the protocol using the function-based approach

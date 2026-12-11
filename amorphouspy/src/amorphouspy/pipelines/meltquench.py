@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     import pandas as pd
     from ase import Atoms
 
+    from amorphouspy.fabrication.qsq import QSQSettings
     from amorphouspy.lammps.potentials._config import InteractionConfig
 from amorphouspy.fabrication.meltquench import melt_quench_simulation
 from amorphouspy.fabrication.meltquench_protocols import DEFAULT_COOLING_RATES, DEFAULT_MELT_TEMPERATURES
@@ -92,6 +93,7 @@ def run_melt_quench(
     n_print_thermo: int | None = None,
     server_kwargs: dict[str, Any] | None = None,
     pre_equilibrate: bool = True,
+    qsq: QSQSettings | None = None,
 ) -> dict[str, Any]:
     """Run a LAMMPS melt-quench simulation.
 
@@ -111,6 +113,7 @@ def run_melt_quench(
         pre_equilibrate: Run a Langevin + nve/limit pre-equilibration block at
             ``temperature_high`` before the first stage. Needed for randomly placed
             structures; set to ``False`` when the starting structure is already equilibrated.
+        qsq: Quasi-slow-quenching settings for the cooling stage; ``None`` cools linearly.
 
     Returns:
         Dict with ``final_structure``, ``mean_temperature``, ``simulation_steps``,
@@ -137,6 +140,7 @@ def run_melt_quench(
         thermostat="nose_hoover",
         server_kwargs=server_kwargs,
         pre_equilibrate=pre_equilibrate,
+        qsq=qsq,
     )
 
     # Extract only the data of the last stage of the melt-quench simulation to
