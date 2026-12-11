@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+  id-token: write  # Codecov OIDC upload
+
 jobs:
   pytest:
     runs-on: ubuntu-latest
@@ -15,7 +19,7 @@ jobs:
         with:
           locked: true
       - name: Run pytest test suite
-        run: pixi run test-api
+        run: pixi run test-api --junitxml=junit.xml -o junit_family=legacy
 
       # Multi-process coverage for the integration test
       # ──────────────────────────────────────────────────
@@ -52,14 +56,15 @@ jobs:
             sleep 1
           done
 
-          pixi run -- pytest -m integration -s --durations=0
-          TEST_EXIT=$?
+          TEST_EXIT=0
+          pixi run -- pytest -m integration -s --durations=0 \
+            --junitxml=junit-integration.xml -o junit_family=legacy || TEST_EXIT=$?
 
           kill -INT $SERVER_PID 2>/dev/null || true
           wait $SERVER_PID 2>/dev/null || true
 
           pixi run -- coverage combine --rcfile=.coveragerc
-          pixi run -- coverage xml --rcfile=.coveragerc
+          pixi run -- coverage xml --rcfile=.coveragerc -o coverage-integration.xml
           pixi run -- coverage report --rcfile=.coveragerc --show-missing
           exit $TEST_EXIT
         working-directory: amorphouspy_api
@@ -67,10 +72,30 @@ jobs:
           AMORPHOUSPY_INTEGRATION: "1"
           EXECUTOR_TYPE: "test"
 
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v5
+      - name: Upload unit coverage to Codecov
+        if: ${{ !cancelled() }}
+        uses: codecov/codecov-action@v7
         with:
-          token: ${{ secrets.CODECOV_TOKEN }}
+          use_oidc: true
           files: amorphouspy_api/coverage.xml
+          disable_search: true
           flags: api
-          fail_ci_if_error: false
+
+      - name: Upload integration coverage to Codecov
+        if: ${{ !cancelled() }}
+        uses: codecov/codecov-action@v7
+        with:
+          use_oidc: true
+          files: amorphouspy_api/coverage-integration.xml
+          disable_search: true
+          flags: api-integration
+
+      - name: Upload test results to Codecov
+        if: ${{ !cancelled() }}
+        uses: codecov/codecov-action@v7
+        with:
+          use_oidc: true
+          report_type: test_results
+          files: amorphouspy_api/junit.xml,amorphouspy_api/junit-integration.xml
+          disable_search: true
+          flags: api

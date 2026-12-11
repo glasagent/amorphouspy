@@ -6,6 +6,10 @@ on:
   pull_request:
     types: [labeled, opened, synchronize, reopened]
 
+permissions:
+  contents: read
+  id-token: write  # Codecov OIDC upload
+
 jobs:
   pytest:
     if: |
@@ -18,13 +22,23 @@ jobs:
       with:
         locked: true
     - name: Test notebooks
-      run: pixi run test-notebooks
+      run: pixi run test-notebooks --junitxml=junit.xml -o junit_family=legacy
 
     - name: Upload coverage to Codecov
-      uses: codecov/codecov-action@v5
+      if: ${{ !cancelled() }}
+      uses: codecov/codecov-action@v7
       with:
-        token: ${{ secrets.CODECOV_TOKEN }}
+        use_oidc: true
         files: amorphouspy/coverage.xml
+        disable_search: true
         flags: notebooks
-        fail_ci_if_error: false
 
+    - name: Upload test results to Codecov
+      if: ${{ !cancelled() }}
+      uses: codecov/codecov-action@v7
+      with:
+        use_oidc: true
+        report_type: test_results
+        files: amorphouspy/junit.xml
+        disable_search: true
+        flags: notebooks
