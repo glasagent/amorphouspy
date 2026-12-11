@@ -12,7 +12,8 @@ __pycache__/
 !amorphouspy/src/tests/data/*.dump
 site/
 docs/openapi.json
-coverage.xml
+coverage*.xml
+junit*.xml
 *.egg-info
 notebooks/tutorial_ensemble_cache/viscosity_ensemble_seeds.json
 notebooks/tutorial_ensemble_cache/replica_*/
