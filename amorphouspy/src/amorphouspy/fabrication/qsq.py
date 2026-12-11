@@ -11,7 +11,9 @@ rate this yields lower-energy, denser glasses with a lower fictive temperature.
 
 The whole cycle loop runs inside a single LAMMPS call (``variable loop`` +
 ``jump SELF``), injected through the runner's input-control mechanism.
-Velocities are kept through the minimisations.
+Velocities are kept through the minimisations; their centre-of-mass part is
+removed after each one, as the thermostat otherwise drives the system into
+centre-of-mass drift ("flying ice cube").
 """
 
 from __future__ import annotations
@@ -31,6 +33,10 @@ _THERMOSTAT_DAMPING_PS = 0.1
 _GPA_TO_BAR = 10_000.0
 # Thermo keys of the parsed ``generic`` output that are concatenated when merging two runs.
 _STEP_KEY = "steps"
+# Keys of the per-cycle inherent-structure data added to the parsed ``generic`` output of a QSQ stage.
+INHERENT_TEMPERATURE_KEY = "inherent_temperature"
+INHERENT_ENERGY_KEY = "inherent_energy_pot"
+INHERENT_VOLUME_KEY = "inherent_volume"
 
 
 @dataclass
@@ -95,6 +101,7 @@ def qsq_input_block(
     temperature, runs ``md_steps_per_cycle`` steps and minimises with
     ``fix box/relax iso``. The temperature of cycle ``i`` is
     ``temperature_start - (i - 1) * temperature_step``, clamped to ``temperature_end``.
+    After each minimisation the centre-of-mass momentum is removed.
 
     Returns:
         Value for the ``"label"`` key of ``input_control_file``.
@@ -116,10 +123,49 @@ def qsq_input_block(
             f"minimize {settings.energy_tolerance} {settings.force_tolerance} "
             f"{settings.max_iterations} {max_evaluations}",
             "unfix qsq_relax",
+            # Without this the thermostat pumps kinetic energy into centre-of-mass drift ("flying ice cube"):
+            # after a few dozen cycles the atoms barely vibrate while the reported temperature stays high.
+            "velocity all zero linear",
             "next qsq_i",
             "jump SELF qsq_cycle",
         ]
     )
+
+
+def extract_inherent_structures(
+    generic: dict[str, Any], cycle_temperatures: np.ndarray
+) -> dict[str, np.ndarray] | None:
+    """Return the minimised (inherent-structure) energy and volume of every QSQ cycle.
+
+    lammpsparser numbers the thermo blocks of one LAMMPS call in ``LogStep``. A QSQ
+    call alternates NVT-MD (even blocks) and minimisation (odd blocks), followed by
+    the runner's final MD run; the last row of minimisation block ``2 i + 1`` is the
+    inherent structure of cycle ``i``.
+
+    Args:
+        generic: Parsed ``generic`` output of the QSQ LAMMPS call.
+        cycle_temperatures: Temperatures of the cycles, see :func:`qsq_cycle_temperatures`.
+
+    Returns:
+        Dict with the cycle temperatures, energies and volumes under
+        :data:`INHERENT_TEMPERATURE_KEY`, :data:`INHERENT_ENERGY_KEY` and
+        :data:`INHERENT_VOLUME_KEY`, or ``None`` if the blocks do not match the cycles.
+    """
+    if "LogStep" not in generic or "energy_pot" not in generic or "volume" not in generic:
+        return None
+    blocks = np.asarray(generic["LogStep"])
+    n_cycles = len(cycle_temperatures)
+    rows = []
+    for i in range(n_cycles):
+        idx = np.flatnonzero(blocks == 2 * i + 1)
+        if idx.size == 0:
+            return None
+        rows.append(idx[-1])
+    return {
+        INHERENT_TEMPERATURE_KEY: np.asarray(cycle_temperatures, dtype=float),
+        INHERENT_ENERGY_KEY: np.asarray(generic["energy_pot"], dtype=float)[rows],
+        INHERENT_VOLUME_KEY: np.asarray(generic["volume"], dtype=float)[rows],
+    }
 
 
 def merge_generic_outputs(first: dict[str, Any] | None, second: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -153,6 +199,10 @@ def qsq_cooling_stage(
     linear_kwargs: dict[str, Any],
 ) -> tuple[Atoms, dict[str, Any]]:
     """Cool from ``temperature_high`` to ``temperature_low`` with QSQ.
+
+    The parsed output additionally carries the inherent-structure energy and
+    volume of every cycle (see :func:`extract_inherent_structures`), the natural
+    basis for a fictive-temperature fit of a QSQ glass.
 
     The MD steps per cycle are chosen such that the MD-only cooling rate equals
     the one of the linear ramp (``cooling_steps`` for the full range); the
@@ -206,6 +256,13 @@ def qsq_cooling_stage(
         ensemble="nvt",
         input_control_file={"label": qsq_input_block(t_start, temperature_low, steps_per_cycle, settings)},
     )
+    generic = parsed.get("generic")
+    inherent = None
+    if generic is not None:
+        temperatures = qsq_cycle_temperatures(t_start, temperature_low, settings.temperature_step)
+        inherent = extract_inherent_structures(generic, temperatures)
     if linear_output is not None:
-        parsed = {**parsed, "generic": merge_generic_outputs(linear_output.get("generic"), parsed.get("generic"))}
-    return structure, parsed
+        generic = merge_generic_outputs(linear_output.get("generic"), generic)
+    if generic is not None and inherent is not None:
+        generic = {**generic, **inherent}
+    return structure, {**parsed, "generic": generic}

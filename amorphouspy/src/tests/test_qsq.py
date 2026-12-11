@@ -8,7 +8,9 @@ import pytest
 from amorphouspy.fabrication.meltquench_protocols import PROTOCOL_MAP, MeltQuenchParams
 from amorphouspy.fabrication.qsq import (
     QSQSettings,
+    extract_inherent_structures,
     merge_generic_outputs,
+    qsq_cooling_stage,
     qsq_cycle_temperatures,
     qsq_input_block,
 )
@@ -56,6 +58,8 @@ def test_input_block_runs_nvt_then_box_relax_minimisation():
     assert "run 1000" in block
     assert "fix qsq_relax all box/relax iso 1.0 vmax 0.001" in block
     assert "minimize 1e-08 0.0001 500 5000" in block
+    # centre-of-mass momentum is removed after every minimisation (flying-ice-cube artifact)
+    assert block.index("velocity all zero linear") == block.index("unfix qsq_relax") + 1
     assert block[-1] == "jump SELF qsq_cycle"
 
 
@@ -111,3 +115,58 @@ def test_invalid_settings_raise():
         QSQSettings(temperature_step=0)
     with pytest.raises(ValueError, match="tolerance"):
         QSQSettings(force_tolerance=0, energy_tolerance=0)
+
+
+def _qsq_generic(n_cycles):
+    """Thermo of a QSQ call: per cycle 2 MD rows (even block) and 3 minimiser rows (odd block), then a final MD run."""
+    blocks, energy, volume = [], [], []
+    for i in range(n_cycles):
+        blocks += [2 * i] * 2 + [2 * i + 1] * 3
+        energy += [0.0, 0.0, 9.0, 9.0, -float(i)]
+        volume += [5.0, 5.0, 9.0, 9.0, 100.0 + i]
+    blocks += [2 * n_cycles] * 2
+    energy += [0.0, 0.0]
+    volume += [5.0, 5.0]
+    n = len(blocks)
+    return {
+        "LogStep": np.array(blocks),
+        "energy_pot": np.array(energy),
+        "volume": np.array(volume),
+        "steps": np.arange(n),
+    }
+
+
+def test_inherent_structures_are_last_rows_of_minimiser_blocks():
+    """The minimised energy/volume of each cycle is the last row of its odd LogStep block."""
+    ist = extract_inherent_structures(_qsq_generic(3), np.array([2000.0, 1999.0, 1998.0]))
+    np.testing.assert_array_equal(ist["inherent_temperature"], [2000.0, 1999.0, 1998.0])
+    np.testing.assert_array_equal(ist["inherent_energy_pot"], [0.0, -1.0, -2.0])
+    np.testing.assert_array_equal(ist["inherent_volume"], [100.0, 101.0, 102.0])
+    # missing blocks or LogStep -> no data rather than misaligned data
+    assert extract_inherent_structures(_qsq_generic(2), np.array([2000.0, 1999.0, 1998.0])) is None
+    assert extract_inherent_structures({"energy_pot": np.zeros(3), "volume": np.zeros(3)}, np.array([1.0])) is None
+
+
+def test_qsq_stage_output_carries_inherent_structures_after_linear_merge():
+    """The inherent structures survive merging with the linear part, whose output has no LogStep."""
+    atoms = Atoms("SiO2", positions=[[0, 0, 0], [1, 0, 0], [0, 1, 0]])
+    linear = {"steps": np.array([0, 1]), "energy_pot": np.zeros(2), "volume": np.ones(2)}
+
+    def run(**kwargs):
+        if "input_control_file" in kwargs:
+            return atoms, {"generic": _qsq_generic(3)}
+        return atoms, {"generic": linear}
+
+    _, parsed = qsq_cooling_stage(
+        run,
+        atoms,
+        temperature_high=2010.0,
+        temperature_low=1998.0,
+        cooling_steps=1200,
+        settings=QSQSettings(temperature_start=2000.0),
+        linear_kwargs={"ensemble": "nvt"},
+    )
+    generic = parsed["generic"]
+    np.testing.assert_array_equal(generic["inherent_temperature"], [2000.0, 1999.0, 1998.0])
+    np.testing.assert_array_equal(generic["inherent_energy_pot"], [0.0, -1.0, -2.0])
+    assert len(generic["steps"]) == 2 + len(_qsq_generic(3)["steps"])

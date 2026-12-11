@@ -208,7 +208,8 @@ result = melt_quench_simulation(
 - **Cooling rate:** the MD steps per cycle are chosen so that the MD-only cooling rate equals `cooling_rate` (1000 steps per 1 K cycle at $10^{12}$ K/s and 1 fs). The minimisations come on top and roughly double the cost of the cooling stage; `max_iterations` caps each minimisation.
 - **Start temperature:** QSQ only matters around and below the fictive temperature. With `temperature_start` the range above it is cooled by the protocol's normal ramp; `None` applies QSQ from the melt temperature.
 - **Thermostat:** QSQ cycles always use Nosé–Hoover NVT; the paper found NPT cycles ineffective.
-- **Fictive temperature:** the thermo output of a QSQ stage interleaves MD and minimiser rows, so a fit to the cooling curve is not meaningful. Determine $T_g$ by reheating, as in the paper.
+- **Momentum:** the centre-of-mass momentum is removed after every minimisation. Without this, the thermostat drives the system into centre-of-mass drift ("flying ice cube"): in tests, the atoms nearly stopped vibrating after a few dozen cycles while the reported temperature stayed high.
+- **Inherent structures:** the thermo output of a QSQ stage interleaves MD and minimiser rows. The stage output therefore also carries the minimised (inherent-structure) energy and volume of every cycle, `inherent_temperature`, `inherent_energy_pot` and `inherent_volume`. Below the fictive temperature the inherent-structure energy is frozen, above it it decreases on cooling, so its kink is a clean basis for a fictive-temperature fit; the raw cooling curve is not.
 - **API:** set `simulation.quench_mode = "qsq"` and optionally `simulation.qsq_temperature_start`.
 
 The whole cycle loop runs in a single LAMMPS call (`variable loop` / `jump SELF`), so there is no per-cycle startup overhead.
