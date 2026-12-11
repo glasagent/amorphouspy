@@ -34,7 +34,12 @@ from amorphouspy.properties.vibrational.vacf import (
     compute_partial_vacf,
     compute_vacf_from_velocities,
 )
-from amorphouspy.properties.vibrational.vdos import VdosWindow, compute_partial_vdos, compute_vdos_from_velocities
+from amorphouspy.properties.vibrational.vdos import (
+    VdosWindow,
+    compute_atom_band_vdos,
+    compute_partial_vdos,
+    compute_vdos_from_velocities,
+)
 
 __all__ = [
     "DynamicalMatrixStyle",
@@ -45,6 +50,7 @@ __all__ = [
     "VdosNormalization",
     "VdosWindow",
     "classify_vibrational_groups",
+    "compute_atom_band_vdos",
     "compute_debye_level",
     "compute_dielectric_from_velocities",
     "compute_dielectric_function",
