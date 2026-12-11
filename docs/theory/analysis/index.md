@@ -88,6 +88,7 @@ Each analysis method has its own dedicated page with full parameter documentatio
 | **Ring Statistics** | [Ring Analysis](rings.md) | Guttman shortest-path ring counting on the bipartite T-O network |
 | **Cavity Analysis** | [Cavity / Void Analysis](cavities.md) | Void volume and size distributions via mcubes voxelization |
 | **Thermal Expansion** | [CTE Analysis](cte_analysis.md) | From NPT enthalpy-volume fluctuations |
+| **Fictive Temperature** | [Fictive Temperature](fictive_temperature.md) | Glass/liquid line intersection of the melt-quench cooling curve |
 
 ---
 

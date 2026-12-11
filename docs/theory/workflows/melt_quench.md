@@ -185,6 +185,8 @@ The cooling rate is a critical parameter in MD glass simulations:
 
 > **Tip:** For production studies, use cooling rates of $10^{12}$–$10^{13}$ K/s. Slower rates give more realistic structures but the computational cost scales linearly. Generate multiple independent samples to assess statistical uncertainty.
 
+The fictive temperature of the quenched glass is fitted from the cooling stage and returned by `run_melt_quench` as `fictive_temperature`; see [Fictive Temperature](../analysis/fictive_temperature.md).
+
 ---
 
 ## Tips

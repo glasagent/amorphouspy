@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 from amorphouspy.fabrication.meltquench import melt_quench_simulation
 from amorphouspy.fabrication.meltquench_protocols import DEFAULT_COOLING_RATES, DEFAULT_MELT_TEMPERATURES
 from amorphouspy.lammps.potentials.potential import generate_potential
+from amorphouspy.properties.fictive_temperature import fictive_temperature_from_melt_quench
 
 logger = logging.getLogger(__name__)
 
@@ -114,7 +115,10 @@ def run_melt_quench(
 
     Returns:
         Dict with ``final_structure``, ``mean_temperature``, ``simulation_steps``,
-        ``composition``, trajectory data, and simulation parameters.
+        ``composition``, trajectory data, simulation parameters, and
+        ``fictive_temperature`` (fit of the cooling curve, see
+        :func:`~amorphouspy.properties.fictive_temperature.fictive_temperature_from_melt_quench`;
+        ``None`` if the fit failed).
     """
     if server_kwargs is None:
         server_kwargs = {}
@@ -144,6 +148,12 @@ def run_melt_quench(
     # still contain the full trajectory of all stages at this point.
     last_stage = next((s for s in reversed(mq["result"]) if s is not None), {})
 
+    try:
+        fictive_temperature = fictive_temperature_from_melt_quench(mq["result"])
+    except (ValueError, RuntimeError, KeyError) as exc:
+        logger.warning("Fictive temperature fit failed: %s", exc)
+        fictive_temperature = None
+
     return {
         "final_structure": mq["structure"],
         "mean_temperature": float(np.mean(last_stage["temperature"])),
@@ -151,6 +161,7 @@ def run_melt_quench(
         "temperature_trajectory": [float(t) for t in last_stage["temperature"]],
         "steps_trajectory": [int(s) for s in last_stage["steps"]],
         "simulation_history": mq["result"],
+        "fictive_temperature": fictive_temperature,
         "timestep": timestep,
         "cooling_rate": int(cooling_rate),
         "temperature_high": temperature_high,

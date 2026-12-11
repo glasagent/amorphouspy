@@ -694,6 +694,7 @@ def build_visualization_context(
     conditionally skip them.
     """
     from amorphouspy_api.visualization.meltquench import (
+        build_fictive_temperature_plot,
         build_temperature_time_plot,
     )
     from amorphouspy_api.visualization.structure import prepare_structure_context
@@ -792,11 +793,15 @@ def build_visualization_context(
         timing_ctx = prepare_timing_context(request_hash)
         context.update(timing_ctx)
 
-    # --- Temperature-time diagram ---
+    # --- Temperature-time diagram and fictive-temperature fit ---
     if mq:
         tt_plot = build_temperature_time_plot(mq)
         if tt_plot:
             context["temperature_time_plot"] = tt_plot
+        tf_plot = build_fictive_temperature_plot(mq)
+        if tf_plot:
+            context["fictive_temperature_plot"] = tf_plot
+            context["fictive_temperature"] = mq["fictive_temperature"]
 
     # --- Optional analyses ---
     _add_optional_analyses(context, result_data, request_data=request_data)

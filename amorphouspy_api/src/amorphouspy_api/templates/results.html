@@ -211,6 +211,19 @@
                     </p>
                     {% endif %}
                     {% endif %}
+
+                    {% if fictive_temperature_plot %}
+                    <div class="section-title" style="margin-top: 25px;">Fictive Temperature</div>
+                    <div id="fictive-temperature-div" style="height: 400px;"></div>
+                    <p style="font-size: 0.9em; color: #666; margin-top: 10px;">
+                        {{ "Potential energy" if fictive_temperature.quantity == "energy_pot" else "Volume" }}
+                        during cooling, averaged in 25&nbsp;K bins of the measured temperature, and fitted with a hyperbola
+                        whose asymptotes are the glass and liquid lines (Patrone et al., Polymer 87, 246 (2016)).
+                        Their intersection is the fictive temperature T<sub>f</sub> of the glass at the simulated cooling
+                        rate; the &plusmn; value is the statistical (bootstrap) uncertainty only. At MD cooling rates
+                        T<sub>f</sub> lies several hundred K above experimental values.
+                    </p>
+                    {% endif %}
                 </div>
                 {% endif %}
 
@@ -492,6 +505,14 @@
     <script>
         const ttPlot = {{ temperature_time_plot | safe }};
         Plotly.newPlot('temperature-time-div', ttPlot.data, ttPlot.layout,
+            { responsive: true, displayModeBar: true, displaylogo: false });
+    </script>
+    {% endif %}
+
+    {% if fictive_temperature_plot %}
+    <script>
+        const tfPlot = {{ fictive_temperature_plot | safe }};
+        Plotly.newPlot('fictive-temperature-div', tfPlot.data, tfPlot.layout,
             { responsive: true, displayModeBar: true, displaylogo: false });
     </script>
     {% endif %}
