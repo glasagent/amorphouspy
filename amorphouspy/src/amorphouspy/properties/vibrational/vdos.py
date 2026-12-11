@@ -1,5 +1,6 @@
 """Vibrational density of states from velocity trajectories, total and per group."""
 
+import math
 from typing import Literal
 
 import numpy as np
@@ -14,6 +15,7 @@ from amorphouspy.properties.vibrational._common import (
 )
 from amorphouspy.properties.vibrational._trajectory import (
     _accumulate_power,
+    _atom_power_chunks,
     _trajectory_statistics,
     _validate_trajectory,
 )
@@ -70,19 +72,31 @@ def _vdos_columns(
     weights = None if window is None else np.asarray(scipy.signal.get_window(window, n_frames), dtype=np.float64)
     com_velocity, parseval_sum, _ = _trajectory_statistics(velocities, masses, weights, remove_com=remove_com)
     power = _accumulate_power(velocities, masses, com_velocity, membership, weights)
+    frequencies_thz = np.asarray(np.fft.rfftfreq(n_frames, d=dt_fs * 1e-3), dtype=np.float64)
+    scale = _power_scale(frequencies_thz, n_frames, dt_fs, n_atoms, weights, parseval_sum, normalization)
+    return frequencies_thz, power * scale
 
+
+def _power_scale(
+    frequencies_thz: NDArray[np.float64],
+    n_frames: int,
+    dt_fs: float,
+    n_atoms: int,
+    weights: NDArray[np.float64] | None,
+    parseval_sum: float,
+    normalization: str,
+) -> float:
+    """Factor that turns the mass-weighted power of :func:`_accumulate_power` into a VDOS with ``normalization``."""
     dt_ps = dt_fs * 1e-3
-    frequencies_thz = np.asarray(np.fft.rfftfreq(n_frames, d=dt_ps), dtype=np.float64)
     if normalization == "none":
-        if weights is None:
-            return frequencies_thz, power * (2 * dt_ps / n_frames)
-        return frequencies_thz, power * (2 * dt_ps / float(np.sum(weights**2)))
+        norm = n_frames if weights is None else float(np.sum(weights**2))
+        return 2 * dt_ps / norm
     if not parseval_sum > 0:
         msg = "The windowed velocity spectrum is zero (the window removes all motion)."
         raise ValueError(msg)
     reference_integral = 0.5 * float(frequencies_thz[1]) * parseval_sum
     scale = 1.0 if normalization == "unit" else 3.0 * n_atoms
-    return frequencies_thz, power * (scale / reference_integral)
+    return scale / reference_integral
 
 
 def compute_vdos_from_velocities(
@@ -274,3 +288,83 @@ def compute_partial_vdos(
         velocities, masses, dt_fs, selections, normalization, remove_com=remove_com, window=window
     )
     return frequencies_thz, _columns_by_group(groups, keys, columns)
+
+
+def compute_atom_band_vdos(
+    velocities: NDArray,
+    masses: NDArray,
+    dt_fs: float,
+    bin_width_thz: float,
+    *,
+    normalization: VdosNormalization = "unit",
+    remove_com: bool = True,
+    window: VdosWindow = None,
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    r"""Compute every atom's share of the VDOS in frequency bands of equal width.
+
+    The VDOS of :func:`compute_vdos_from_velocities` is a sum over atoms, $g(\nu) = \sum_i g_i(\nu)$. This returns
+    $w_{ib} = \int_b g_i(\nu)\, d\nu$ for every atom $i$ and band $b$: how much atom $i$ vibrates at the
+    frequencies of band $b$, in the same units, normalisation, window and centre-of-mass treatment. The integral uses
+    the trapezoid weights of the frequency grid ($\Delta\nu$ inside, $\Delta\nu / 2$ at both ends of the grid) and
+    assigns each grid point to the band that contains it, so ``weights.sum()`` is the trapezoid integral of the total
+    VDOS (1 for ``"unit"``) and ``weights.sum(axis=0)`` is the total VDOS integrated over each band. The per-atom
+    spectra are binned as they are computed, so memory scales with ``n_atoms * n_bands``, not with the frequency grid.
+
+    Args:
+        velocities: Velocities of shape ``(n_frames, n_atoms, 3)`` in any unit.
+        masses: Atomic masses of shape ``(n_atoms,)`` in amu.
+        dt_fs: Time between consecutive frames in fs (the dump interval, not the MD timestep).
+        bin_width_thz: Width of the bands in THz, at least the grid spacing ``1 / (n_frames * dt)``. The bands start
+            at 0; the last one is the first to reach the highest grid frequency.
+        normalization: ``"unit"``, ``"3N"`` or ``"none"``, as in :func:`compute_vdos_from_velocities`.
+        remove_com: Subtract the centre-of-mass velocity of the whole system from every frame.
+        window: ``"hann"``, ``"hamming"``, ``"blackmanharris"``, ``("gaussian", std)`` or ``None`` (default), as in
+            :func:`compute_vdos_from_velocities`.
+
+    Returns:
+        A tuple ``(bin_edges_thz, weights)``: the ``n_bands + 1`` band edges in THz and the float64 array of shape
+        ``(n_atoms, n_bands)``, in the units of the VDOS times THz (dimensionless for ``"unit"`` and ``"3N"``).
+
+    Raises:
+        ValueError: As :func:`compute_vdos_from_velocities`, or if ``bin_width_thz`` is not finite or is smaller than
+            the grid spacing.
+
+    Example:
+        ```pycon
+        >>> rng = np.random.default_rng(0)
+        >>> velocities = rng.normal(size=(100, 3, 3))
+        >>> masses = np.array([28.085, 15.999, 15.999])
+        >>> edges, weights = compute_atom_band_vdos(velocities, masses, 5.0, 10.0)
+        >>> weights.shape, round(float(weights.sum()), 12)
+        ((3, 10), 1.0)
+
+        ```
+    """
+    velocities, masses = _validate_vdos_inputs(velocities, masses, dt_fs, normalization, window)
+    n_frames, n_atoms, _ = velocities.shape
+    frequencies_thz = np.asarray(np.fft.rfftfreq(n_frames, d=dt_fs * 1e-3), dtype=np.float64)
+    spacing = float(frequencies_thz[1])
+    if not (
+        isinstance(bin_width_thz, int | float | np.integer | np.floating)
+        and not isinstance(bin_width_thz, bool)
+        and np.isfinite(bin_width_thz)
+        and bin_width_thz >= spacing * (1 - 1e-9)
+    ):
+        msg = f"bin_width_thz must be finite and at least the grid spacing {spacing:g} THz, got {bin_width_thz!r}."
+        raise ValueError(msg)
+    n_bands = max(1, math.ceil(frequencies_thz[-1] / bin_width_thz - 1e-9))
+    bin_edges_thz = bin_width_thz * np.arange(n_bands + 1, dtype=np.float64)
+    band = np.minimum((frequencies_thz / bin_width_thz + 1e-9).astype(np.intp), n_bands - 1)
+    trapezoid = np.full(frequencies_thz.size, spacing)
+    trapezoid[[0, -1]] *= 0.5
+    # (n_freq, n_bands): the trapezoid weight of every grid point in the column of its band.
+    binning = np.zeros((frequencies_thz.size, n_bands))
+    binning[np.arange(frequencies_thz.size), band] = trapezoid
+
+    weights = None if window is None else np.asarray(scipy.signal.get_window(window, n_frames), dtype=np.float64)
+    com_velocity, parseval_sum, _ = _trajectory_statistics(velocities, masses, weights, remove_com=remove_com)
+    scale = _power_scale(frequencies_thz, n_frames, dt_fs, n_atoms, weights, parseval_sum, normalization)
+    band_weights = np.zeros((n_atoms, n_bands))
+    for atoms, atom_power in _atom_power_chunks(velocities, com_velocity, weights, np.arange(n_atoms)):
+        band_weights[atoms] = (atom_power.T @ binning) * masses[atoms, None]
+    return bin_edges_thz, band_weights * scale

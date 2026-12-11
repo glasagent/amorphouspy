@@ -18,6 +18,7 @@ import pandas as pd
 import pytest
 from amorphouspy.properties.vibrational import (
     classify_vibrational_groups,
+    compute_atom_band_vdos,
     compute_dielectric_from_velocities,
     compute_dielectric_function,
     compute_harmonic_vdos,
@@ -271,6 +272,7 @@ def test_vdos_simulation_drops_first_frame(kwargs, window, integral):
         "normalization",
         "window",
         "infrared",
+        "atom_vdos",
     }
     assert out["infrared"] is None
     np.testing.assert_array_equal(out["temperature"], generic["temperature"][1:])
@@ -323,6 +325,21 @@ def test_vdos_simulation_block_statistics(window):
     np.testing.assert_array_equal(out["temperature"], np.concatenate([g["temperature"][1:] for g in generics]))
     np.testing.assert_array_equal(out["energy_tot"], np.concatenate([g["energy_tot"][1:] for g in generics]))
     assert (out["n_blocks"], out["n_frames"], len(out["temperature"])) == (3, N_FRAMES, 3 * N_FRAMES)
+
+
+def test_vdos_simulation_atom_band_vdos_is_block_mean():
+    """``atom_vdos`` is the block mean of compute_atom_band_vdos on frames 1 to N, with the window of the VDOS."""
+    structure = _si2o7_dimer()
+    generics = _outlier_blocks(len(structure), 3)
+    default = _run_blocks(structure, generics)
+    assert default["atom_vdos"] is None
+
+    out = _run_blocks(structure, generics, atom_bin_thz=10.0)
+    masses = structure.get_masses()
+    blocks = [compute_atom_band_vdos(g["velocities"][1:], masses, DT_FS, 10.0, window="hann")[1] for g in generics]
+    np.testing.assert_allclose(out["atom_vdos"]["weights"], np.mean(blocks, axis=0), rtol=1e-12)
+    np.testing.assert_allclose(out["atom_vdos"]["bin_edges_thz"], 10.0 * np.arange(11))
+    assert out["atom_vdos"]["weights"].sum() == pytest.approx(1.0, rel=1e-12)
 
 
 def test_vdos_simulation_stationary_signal():
@@ -523,6 +540,7 @@ def test_vdos_simulation_nyquist_warning():
         ({"production_ps": 0.5}, "production of 500 steps is not a multiple of the block of 200 steps"),
         ({"production_ps": 0.1}, "production of 100 steps is not a multiple of the block of 200 steps"),
         ({"keep_trajectory": True}, "keep_trajectory=True needs a tmp_working_directory"),
+        ({"atom_bin_thz": 1.0}, "atom_bin_thz must be finite and at least the resolution"),
     ],
     ids=[
         "potential-empty",
@@ -546,6 +564,7 @@ def test_vdos_simulation_nyquist_warning():
         "production-not-multiple",
         "production-shorter-than-block",
         "keep-trajectory-without-directory",
+        "atom-bin-below-resolution",
     ],
 )
 def test_vdos_simulation_invalid_inputs_raise(kwargs, match):

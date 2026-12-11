@@ -14,6 +14,7 @@ from amorphouspy.properties.structural.qn import compute_qn
 from amorphouspy.properties.vibrational import (
     _common,
     classify_vibrational_groups,
+    compute_atom_band_vdos,
     compute_debye_level,
     compute_dielectric_from_velocities,
     compute_dielectric_function,
@@ -449,6 +450,52 @@ def test_partial_vdos_from_classified_groups():
     np.testing.assert_allclose(sum(partial["element"].values()), total, rtol=1e-12)
     np.testing.assert_allclose(sum(partial["oxygen"].values()), partial["element"]["O"], rtol=1e-12)
     np.testing.assert_allclose(sum(partial["qn"].values()), partial["element"]["Si"], rtol=1e-12)
+
+
+def _band_integrals(freqs: np.ndarray, curve: np.ndarray, bin_width: float, n_bands: int) -> np.ndarray:
+    """Trapezoid weights of the grid points summed per band of width ``bin_width``, the last band closed."""
+    trapezoid = np.full(freqs.size, freqs[1])
+    trapezoid[[0, -1]] *= 0.5
+    band = np.minimum((freqs / bin_width + 1e-9).astype(int), n_bands - 1)
+    return np.bincount(band, weights=trapezoid * curve, minlength=n_bands)
+
+
+@pytest.mark.parametrize("window", [None, "hann"])
+@pytest.mark.parametrize("normalization", ["unit", "3N", "none"])
+@pytest.mark.parametrize("n_frames", [64, 65])
+def test_atom_band_vdos_matches_per_atom_vdos(window, normalization, n_frames):
+    """Each atom's band weights are its own VDOS integrated over the bands; all atoms add up to the total."""
+    velocities, masses = _random_system(n_frames, 5, seed=31)
+    kwargs = {"normalization": normalization, "window": window}
+    bin_width = 7.5
+    edges, weights = compute_atom_band_vdos(velocities, masses, DT_FS, bin_width, **kwargs)
+    freqs, total = compute_vdos_from_velocities(velocities, masses, DT_FS, **kwargs)
+    n_bands = math.ceil(freqs[-1] / bin_width)
+    assert weights.shape == (5, n_bands)
+    np.testing.assert_allclose(edges, bin_width * np.arange(n_bands + 1))
+    for atom in range(5):
+        _, single = compute_vdos_from_velocities(velocities, masses, DT_FS, indices=np.array([atom]), **kwargs)
+        np.testing.assert_allclose(weights[atom], _band_integrals(freqs, single, bin_width, n_bands), rtol=1e-11)
+    assert weights.sum() == pytest.approx(np.trapezoid(total, freqs), rel=1e-12)
+    if normalization == "unit":
+        assert weights.sum() == pytest.approx(1.0, rel=1e-12)
+
+
+def test_atom_band_vdos_independent_of_chunking(monkeypatch):
+    """The band weights do not depend on how the atoms are split into chunks."""
+    velocities, masses = _random_system(50, 7, seed=32)
+    _, reference = compute_atom_band_vdos(velocities, masses, DT_FS, 10.0, window="hann")
+    monkeypatch.setattr(_common, "_CHUNK_BYTES", 1)
+    _, chunked = compute_atom_band_vdos(velocities, masses, DT_FS, 10.0, window="hann")
+    np.testing.assert_allclose(chunked, reference, rtol=1e-12)
+
+
+@pytest.mark.parametrize("bin_width", [0.5, 0.0, -1.0, np.inf, np.nan, True])
+def test_atom_band_vdos_invalid_bin_width_raises(bin_width):
+    """A band narrower than the grid spacing (4 THz here) or a non-finite width is rejected."""
+    velocities, masses = _random_system(50, 3, seed=33)
+    with pytest.raises(ValueError, match="bin_width_thz"):
+        compute_atom_band_vdos(velocities, masses, DT_FS, bin_width)
 
 
 def test_vdos_memmap_input(tmp_path):
