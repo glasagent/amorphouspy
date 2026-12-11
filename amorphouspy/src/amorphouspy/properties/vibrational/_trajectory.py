@@ -1,5 +1,7 @@
 """Velocity-trajectory validation, chunking and power accumulation for the VDOS and VACF."""
 
+from collections.abc import Iterator
+
 import numpy as np
 import scipy.fft
 from numpy.typing import NDArray
@@ -113,32 +115,30 @@ def _trajectory_statistics(
     return com_velocity, n_frames * weighted_sq - (top_sq - float(np.sum(top_momentum**2)) / total_mass), centred_sq
 
 
-def _accumulate_power(
+def _atom_power_chunks(
     velocities: NDArray,
-    masses: NDArray[np.float64],
     com_velocity: NDArray[np.float64] | None,
-    membership: NDArray,
     weights: NDArray[np.float64] | None,
+    needed: NDArray[np.intp],
     n_fft: int | None = None,
-) -> NDArray[np.float64]:
-    """Sum m_i * sum_a |rfft(w * (v_ia - v_com,a))|^2 over the atoms of each column of ``membership`` (n_atoms, n_cols).
+) -> Iterator[tuple[NDArray[np.intp], NDArray]]:
+    """Yield ``(atoms, power)`` per chunk of the atoms ``needed``, with ``power[f, i]`` the spectrum of atom ``i``.
 
-    Only atoms that belong to at least one column are transformed. A contiguous range of atoms is sliced as a view;
-    other selections are gathered chunk by chunk. float32 velocities are transformed in single precision (complex64)
-    and float64 or other input in double precision, with the same forward, unnormalised DFT as ``np.fft.rfft``;
-    per-atom powers are combined in float64. The window ``weights`` (``None`` for none) is applied per chunk in the
-    working precision, never in place on a view of the input. ``n_fft`` zero-pads each signal to that length before
-    the transform (``None``: no padding), and chunks are sized for the padded length.
+    ``power[f, i]`` = sum_a |rfft(w * (v_ia - v_com,a))|^2, not weighted by mass, of shape
+    ``(n_transform // 2 + 1, len(atoms))``. A contiguous range of atoms is sliced as a view; other selections are
+    gathered chunk by chunk. float32 velocities are transformed in single precision (complex64) and float64 or other
+    input in double precision, with the same forward, unnormalised DFT as ``np.fft.rfft``. The window ``weights``
+    (``None`` for none) is applied per chunk in the working precision, never in place on a view of the input.
+    ``n_fft`` zero-pads each signal to that length before the transform (``None``: no
+    padding), and chunks are sized for the padded length.
     """
     n_frames = velocities.shape[0]
     n_transform = n_frames if n_fft is None else n_fft
     work = np.float32 if velocities.dtype == np.float32 else np.float64
-    needed = np.flatnonzero(membership.any(axis=1))
     contiguous = needed[-1] - needed[0] + 1 == needed.size
     chunk = _atoms_per_chunk(n_transform, np.dtype(work).itemsize)
     com_work = None if com_velocity is None else com_velocity.astype(work)[:, None, :]
     window_work = None if weights is None else weights.astype(work)[:, None, None]
-    power = np.zeros((n_transform // 2 + 1, membership.shape[1]))
     for start in range(0, needed.size, chunk):
         atoms = needed[start : start + chunk]
         is_view = False
@@ -166,5 +166,25 @@ def _accumulate_power(
         parts = spectrum.view(work).reshape(spectrum.shape[0], spectrum.shape[1], 2 * _N_COMPONENTS)
         atom_power = np.einsum("fik,fik->fi", parts, parts)
         del spectrum, parts
+        yield atoms, atom_power
+
+
+def _accumulate_power(
+    velocities: NDArray,
+    masses: NDArray[np.float64],
+    com_velocity: NDArray[np.float64] | None,
+    membership: NDArray,
+    weights: NDArray[np.float64] | None,
+    n_fft: int | None = None,
+) -> NDArray[np.float64]:
+    """Sum m_i * sum_a |rfft(w * (v_ia - v_com,a))|^2 over the atoms of each column of ``membership`` (n_atoms, n_cols).
+
+    Only atoms that belong to at least one column are transformed, chunk by chunk with :func:`_atom_power_chunks`;
+    per-atom powers are combined in float64.
+    """
+    n_transform = velocities.shape[0] if n_fft is None else n_fft
+    needed = np.flatnonzero(membership.any(axis=1))
+    power = np.zeros((n_transform // 2 + 1, membership.shape[1]))
+    for atoms, atom_power in _atom_power_chunks(velocities, com_velocity, weights, needed, n_fft):
         power += atom_power @ (masses[atoms, None] * membership[atoms])
     return power

@@ -163,6 +163,17 @@ total. Partials over disjoint groups therefore add up to the partial of their un
 A partial integrates to its group's share of the kinetic energy, close to its share of atoms by equipartition. A
 partial VACF has $C(0)$ equal to that share.
 
+#### Per-atom bands
+
+The finest partition is one group per atom. `compute_atom_band_vdos(velocities, masses, dt_fs, bin_width_thz)`
+returns, for every atom $i$ and frequency band $b$ of width `bin_width_thz`, its share of the VDOS in that band,
+$w_{ib} = \int_b g_i(\nu)\, d\nu$, with the trapezoid weights of the grid. The bands are summed as the spectra are
+computed, so memory scales as atoms times bands, not atoms times frequencies. Summed over atoms, a band gives the
+total VDOS integrated over it; summed over everything, the trapezoid integral of the total (1 for `"unit"`). Dividing
+a band by its mean over atoms shows which atoms carry the motion at those frequencies: values near 1 everywhere mean
+an extended vibration, a few large values a localised one. This locates the motion; it does not separate the normal
+modes that share a band.
+
 #### Windows
 
 A window $w_t$ multiplies the centre-of-mass-free velocities of a block before the transform. It suppresses spectral
@@ -383,6 +394,7 @@ print(thermo["heat_capacity_kb_per_atom"], thermo["temperature_bound_k"], thermo
 | `nyquist_thz` | `1 / (2 dt_fs)` in THz |
 | `normalization` | The VDOS normalisation, `"unit"` or `"3N"` |
 | `window` | The window of `vdos["windowed"]`, as passed |
+| `atom_vdos` | `None` without `atom_bin_thz`, else the block mean of `compute_atom_band_vdos` with `window`: `{"bin_edges_thz": (n_bands + 1,), "weights": (n_atoms, n_bands)}`, atoms in the order of the input structure |
 
 **Keys of `nve_drift`** (energies per atom, frame $k$ at $t = (k + 1)\,$`dt_fs`):
 
@@ -420,6 +432,7 @@ print(thermo["heat_capacity_kb_per_atom"], thermo["temperature_bound_k"], thermo
 | `seed` | `int` | `12345` | Seed for the velocities created in the Langevin and NVT stages |
 | `tmp_working_directory` | `str \| Path \| None` | `None` | Directory for simulation files; `None` removes them |
 | `keep_trajectory` | `bool` | `False` | Keep the dump of every NVE block; requires `tmp_working_directory` |
+| `atom_bin_thz` | `float \| None` | `None` | Width in THz of the per-atom bands in `atom_vdos`, at least `1 / block_ps`; `None` skips them |
 
 All parameters after `server_kwargs` are keyword-only. Invalid values raise a `ValueError` before any MD runs.
 

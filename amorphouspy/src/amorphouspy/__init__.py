@@ -58,6 +58,7 @@ from amorphouspy.properties.structural.rings import compute_guttmann_rings, gene
 from amorphouspy.properties.structural.structure_factor import compute_structure_factor
 from amorphouspy.properties.vibrational import (
     classify_vibrational_groups,
+    compute_atom_band_vdos,
     compute_debye_level,
     compute_dielectric_from_velocities,
     compute_dielectric_function,
@@ -92,6 +93,7 @@ __all__ = [
     "classify_oxygens",
     "classify_vibrational_groups",
     "compute_angles",
+    "compute_atom_band_vdos",
     "compute_cavities",
     "compute_coordination",
     "compute_debye_level",

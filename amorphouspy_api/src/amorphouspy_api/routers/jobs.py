@@ -24,7 +24,7 @@ from __future__ import annotations
 import logging
 from io import StringIO
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import uuid4
 
 from amorphouspy.fabrication import extract_composition
@@ -507,6 +507,13 @@ def get_job_settings(job_id: str) -> JobSettingsResponse:
     )
 
 
+def _public_result(job_id: str, analysis: str, value: Any) -> Any:  # noqa: ANN401
+    """Return an analysis result without bulky per-atom data, which has its own endpoint."""
+    if analysis == "vdos" and isinstance(value, dict) and value.get("atom_vdos"):
+        return {**value, "atom_vdos": {"url": f"/jobs/{job_id}/vdos/atoms?frequency_thz={{frequency_thz}}"}}
+    return value
+
+
 @router.get("/{job_id}/results", response_model=JobResultsResponse)
 def get_job_results(job_id: str) -> JobResultsResponse:
     """All completed analysis results for a job."""
@@ -520,7 +527,7 @@ def get_job_results(job_id: str) -> JobResultsResponse:
         raise HTTPException(status_code=404, detail="No results available yet")
 
     # Collect results for all analysis types
-    analyses = {key: result[key] for key in ANALYSIS_NAMES if key in result}
+    analyses = {key: _public_result(job.job_id, key, result[key]) for key in ANALYSIS_NAMES if key in result}
 
     return JobResultsResponse(
         job_id=job.job_id,
@@ -543,7 +550,34 @@ def get_single_result(job_id: str, analysis: str) -> dict:
     if key not in result:
         raise HTTPException(status_code=404, detail=f"No results for analysis '{analysis}'")
 
-    return {"job_id": job.job_id, analysis: result[key]}
+    return {"job_id": job.job_id, analysis: _public_result(job.job_id, analysis, result[key])}
+
+
+@router.get("/{job_id}/vdos/atoms")
+def get_vdos_atoms(
+    job_id: str,
+    frequency_thz: Annotated[float, Query(ge=0, description="Frequency in THz; the band containing it is returned")],
+    top: Annotated[int, Query(ge=0, le=1000, description="Number of most strongly vibrating atoms to list")] = 10,
+) -> dict:
+    """Which atoms vibrate at a frequency: every atom's share of the VDOS in the band containing ``frequency_thz``.
+
+    ``relative_weight`` has one value per atom, in the order of the quenched structure (``/jobs/{job_id}/structure``),
+    with 1 for the average atom of the band. ``group_shares`` and ``group_means`` summarise the band per element,
+    oxygen species and Qⁿ species.
+    """
+    from amorphouspy_api.visualization.vdos import atom_band_view
+
+    store = get_job_store()
+    job = store.get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    atom_vdos = ((job.result_data or {}).get("vdos") or {}).get("atom_vdos")
+    if not atom_vdos:
+        raise HTTPException(status_code=404, detail="No per-atom VDOS for this job")
+    try:
+        return {"job_id": job.job_id, **atom_band_view(atom_vdos, frequency_thz, top=top)}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.get("/{job_id}/structure")

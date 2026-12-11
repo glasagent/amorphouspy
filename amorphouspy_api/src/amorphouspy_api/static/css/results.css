@@ -463,3 +463,36 @@ button:hover {
         margin-top: 10px;
     }
 }
+#vdos-atoms-viewer {
+    position: relative;
+    height: 450px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+}
+
+.vdos-atoms-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: #666;
+}
+
+.vdos-atoms-table {
+    border-collapse: collapse;
+    margin-top: 8px;
+    width: 100%;
+    font-size: 0.9em;
+}
+
+.vdos-atoms-table th,
+.vdos-atoms-table td {
+    padding: 2px 6px;
+    text-align: right;
+    border-bottom: 1px solid #eee;
+}
+
+.vdos-atoms-table th:first-child,
+.vdos-atoms-table td:first-child {
+    text-align: left;
+}

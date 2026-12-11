@@ -22,7 +22,12 @@ from amorphouspy.properties.vibrational.infrared import (
     _validate_positive,
 )
 from amorphouspy.properties.vibrational.vacf import compute_partial_vacf
-from amorphouspy.properties.vibrational.vdos import VdosWindow, _validate_window, compute_partial_vdos
+from amorphouspy.properties.vibrational.vdos import (
+    VdosWindow,
+    _validate_window,
+    compute_atom_band_vdos,
+    compute_partial_vdos,
+)
 
 if TYPE_CHECKING:
     from ase import Atoms
@@ -118,6 +123,7 @@ def _nve_block(
     *,
     keep_trajectory: bool,
     infrared: dict[str, Any] | None = None,
+    atom_bin_thz: float | None = None,
 ) -> tuple["Atoms", dict[str, Any], NDArray[np.float64], NDArray[np.float64], float]:
     """Run NVE block number ``block`` (1-based) in ``block_dir``.
 
@@ -154,9 +160,18 @@ def _nve_block(
         vdos["windowed"] = _split_total(windowed)
     lag_ps, vacf = compute_partial_vacf(velocities, masses, dt_fs, spectral_groups)
 
-    spectra = {"frequencies_thz": frequencies_thz, "lag_ps": lag_ps, "vdos": vdos, "vacf": _split_total(vacf)}
+    spectra: dict[str, Any] = {
+        "frequencies_thz": frequencies_thz,
+        "lag_ps": lag_ps,
+        "vdos": vdos,
+        "vacf": _split_total(vacf),
+    }
     if infrared is not None:
         spectra["infrared"] = _block_infrared(velocities, masses, dt_fs, window, infrared)
+    if atom_bin_thz is not None:
+        spectra["atom_vdos"] = compute_atom_band_vdos(
+            velocities, masses, dt_fs, atom_bin_thz, normalization=normalization, window=window
+        )
     temperature, energy_tot = np.asarray(generic["temperature"]), np.asarray(generic["energy_tot"])
 
     if block_dir is not None and not keep_trajectory:
@@ -242,6 +257,7 @@ def vdos_simulation(
     infrared: bool = False,
     charges: ArrayLike | None = None,
     eps_inf: float = 1.0,
+    atom_bin_thz: float | None = None,
 ) -> dict[str, Any]:
     r"""Equilibrate a structure, run consecutive NVE blocks and average their VDOS and VACF, total and per atom group.
 
@@ -360,6 +376,11 @@ def vdos_simulation(
             :func:`charges_from_potential`. Ignored without ``infrared``.
         eps_inf: The high-frequency dielectric constant $\varepsilon_\infty$ of the infrared response; see
             :func:`compute_dielectric_function`.
+        atom_bin_thz: Also return every atom's share of the VDOS in frequency bands of this width in THz, at least
+            the resolution ``1 / block_ps``, in ``"atom_vdos"``; see :func:`compute_atom_band_vdos`. ``None`` skips
+            it. The bands use ``window`` (or none for ``None``) and ``normalization``. They take
+            ``n_atoms * n_bands * 8`` bytes, e.g. 9.6 MB for 6000 atoms in 0.5 THz bands up to a Nyquist frequency
+            of 100 THz.
 
     Returns:
         A dict with:
@@ -402,6 +423,9 @@ def vdos_simulation(
             ``"absorption_cm"``, ``"reflectivity"`` and ``"loss_function"`` of :func:`compute_optical_response`
             for the mean ``"epsilon"``; and the ``"n_lag_frames"``, ``"charges"``, ``"volume_a3"`` and
             ``"eps_inf"`` used.
+            ``"atom_vdos"``: None without ``atom_bin_thz``, else the mean over blocks of
+            :func:`compute_atom_band_vdos`: ``{"bin_edges_thz": (n_bands + 1,), "weights": (n_atoms, n_bands)}``,
+            atoms in the order of ``structure``, the order of the indices in ``"groups"``.
 
     Raises:
         ValueError: Before any MD, if the potential is empty, ``temperature_sim``, ``timestep``, ``block_ps`` or
@@ -412,7 +436,7 @@ def vdos_simulation(
             block, ``thermostat`` is unknown, ``keep_trajectory`` is True without a ``tmp_working_directory``, or,
             with ``infrared``, a block holds fewer than 4 frames, ``eps_inf`` is not positive and finite, the cell
             has no volume, ``charges`` does not have shape $(N,)$ or $(N, 3, 3)$ or the potential defines no
-            charge for an element.
+            charge for an element, or ``atom_bin_thz`` is not finite or is below ``1 / block_ps``.
         RuntimeError: If the output of an NVE block does not hold ``n_frames + 1`` frames of velocities, temperature
             and total energy. The message names the block and, with a ``tmp_working_directory``, its kept dump; no
             later block is run.
@@ -446,6 +470,14 @@ def vdos_simulation(
         window,
     )
     nyquist_thz = 500.0 / dt_fs
+    if atom_bin_thz is not None and not (
+        _is_real_number(atom_bin_thz) and np.isfinite(atom_bin_thz) and atom_bin_thz >= (1 - 1e-9) / block_ps
+    ):
+        msg = (
+            f"atom_bin_thz must be finite and at least the resolution 1 / block_ps = {1 / block_ps:g} THz, "
+            f"got {atom_bin_thz!r}."
+        )
+        raise ValueError(msg)
     if nyquist_thz < _MIN_NYQUIST_THZ:
         warnings.warn(
             f"The Nyquist frequency is {nyquist_thz:g} THz (timestep {timestep} fs, dump_every {dump_every}), below "
@@ -511,6 +543,8 @@ def vdos_simulation(
     spectral_groups = {"total": {"all": np.arange(len(structure))}, **groups}
     structure_final = equilibrated
     spectra, temperatures, energies, step0_energies = [], [], [], []
+    # Summed over blocks as they finish: one (n_atoms, n_bands) array, however many blocks run.
+    atom_vdos_sum = None
     for block in range(1, n_blocks + 1):
         # Own directory per block, so its dump can be found and deleted; a random suffix avoids collisions on reuse.
         block_dir = (
@@ -532,7 +566,11 @@ def vdos_simulation(
             block_dir,
             keep_trajectory=keep_trajectory,
             infrared=infrared_settings,
+            atom_bin_thz=atom_bin_thz,
         )
+        if atom_bin_thz is not None:
+            bin_edges_thz, band_weights = block_spectra.pop("atom_vdos")
+            atom_vdos_sum = band_weights if atom_vdos_sum is None else atom_vdos_sum + band_weights
         spectra.append(block_spectra)
         temperatures.append(temperature)
         energies.append(energy_tot)
@@ -568,4 +606,7 @@ def vdos_simulation(
         "normalization": normalization,
         "window": window,
         "infrared": infrared_result,
+        "atom_vdos": None
+        if atom_vdos_sum is None
+        else {"bin_edges_thz": bin_edges_thz, "weights": atom_vdos_sum / n_blocks},
     }
