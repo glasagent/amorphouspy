@@ -55,7 +55,7 @@ print(f"Element counts: {structure_dict['element_counts']}")
 
 ### 2. Set up an interatomic potential
 
-Choose from the built-in classical force fields or the [GRACE-FS](theory/potentials/grace.md) machine-learned potential. The potential generator returns a DataFrame containing all LAMMPS configuration lines:
+Choose from the built-in classical force fields or the [GRACE-FS](theory/potentials/grace.md) and [MACE](theory/potentials/mace.md) machine-learned potentials. The potential generator returns a DataFrame containing all LAMMPS configuration lines:
 
 ```python
 from amorphouspy import generate_potential
@@ -71,6 +71,7 @@ potential = generate_potential(structure_dict, potential_type="pmmcs")
 # potential = generate_potential(structure_dict, potential_type="du_teter")  # Du/Teter
 # potential = generate_potential(structure_dict, potential_type="yang2026")  # Na/Ca borosilicate glasses
 # potential = generate_potential(structure_dict, potential_type="grace")     # Machine-learned GRACE-FS (opt-in, needs the exported model)
+# potential = generate_potential(structure_dict, potential_type="mace")      # Machine-learned MACE (opt-in, GPU build of LAMMPS with symmetrix)
 ```
 
 ### 3. Run a melt-quench simulation

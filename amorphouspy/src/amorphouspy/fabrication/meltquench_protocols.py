@@ -28,11 +28,13 @@ DEFAULT_MELT_TEMPERATURES: dict[str, float] = {
     "du/teter": 5000.0,
     "yang2026": 4000.0,
     "grace": 3500.0,
+    "mace": 3500.0,
 }
 
 # Default cooling rates per protocol (K/s); protocols not listed use 1e12 K/s (1 K/ps).
 DEFAULT_COOLING_RATES: dict[str, float] = {
     "grace": 1e13,
+    "mace": 1e13,
 }
 
 # Dump interval (in fs) for the structural-averaging sampling stage.
@@ -724,4 +726,5 @@ PROTOCOL_MAP: dict[str, Callable[..., tuple[Atoms, list[dict | None]]]] = {
     "bmp": bmp_protocol,  # Use the same protocol for both BMP variants, which only differ in the harmonic vs. SHRM
     "yang2026": yang2026_protocol,
     "grace": grace_protocol,
+    "mace": grace_protocol,  # same schedule for both machine-learned potentials
 }

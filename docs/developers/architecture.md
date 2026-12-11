@@ -140,7 +140,8 @@ amorphouspy/
 │       ├── bmp_potential.py       # Bertani-Menziani-Pedone Morse + Buckingham + three-body + Coulomb
 │       ├── du_teter_potential.py  # Du/Teter tabulated pair + Coulomb
 │       ├── yang_potential.py      # Yang2026 Buckingham + Coulomb
-│       └── grace_potential.py     # GRACE-FS machine-learned potential (pair_style grace/fs)
+│       ├── grace_potential.py     # GRACE-FS machine-learned potential (pair_style grace/fs)
+│       └── mace_potential.py      # MACE via symmetrix (pair_style symmetrix/mace/foundation, GPU)
 ├── pipelines/
 │   ├── meltquench.py         # Structure generation + melt-quench pipeline
 │   └── viscosity.py          # Multi-temperature viscosity pipeline

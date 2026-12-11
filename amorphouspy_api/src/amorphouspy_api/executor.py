@@ -14,6 +14,10 @@ Configure via environment variables:
         workload is too small to use it efficiently (see ``compute_lammps_cores``).
         Defaults to 4.
     SLURM_PARTITION: SLURM partition name (optional, slurm only)
+    SLURM_LAMMPS_PARTITIONS: JSON object mapping potentials to the partition of their LAMMPS
+        steps, overriding SLURM_PARTITION, e.g. ``{"mace": "azure:gpu-a100"}`` (optional, slurm
+        only). The submission template sees it as ``partition`` and can route these steps elsewhere,
+        e.g. to GPU nodes or a cloud. ``"*"`` sets a default for all potentials.
     SLURM_RUN_TIME_MAX: Max run time per job in seconds (optional, slurm only)
     SLURM_MEMORY_MAX: Max memory per job in GB (optional, slurm only)
 
@@ -22,6 +26,7 @@ For advanced SLURM customization, place a Jinja2 submission template at
 automatically used for all SLURM job submissions.
 """
 
+import json
 import logging
 import os
 from pathlib import Path
@@ -159,6 +164,10 @@ def get_lammps_resource_dict(potential: str, n_atoms: int, cores: int | None = N
     base = get_base_resource_dict()
     if _is_slurm():
         base["threads_per_core"] = compute_lammps_cores(potential, n_atoms, cores)
+        partitions = json.loads(os.environ.get("SLURM_LAMMPS_PARTITIONS", "{}"))
+        partition = partitions.get(potential, partitions.get("*"))
+        if partition:
+            base["partition"] = partition
     return base
 
 
@@ -166,12 +175,19 @@ def get_lammps_server_kwargs(potential: str, n_atoms: int, cores: int | None = N
     """Get the ``server_kwargs`` for amorphouspy LAMMPS functions.
 
     Returns ``{"cores": N}`` as expected by
-    :func:`amorphouspy.workflows.shared.get_lammps_command`, where ``N`` is
+    :func:`amorphouspy.lammps.runner.get_lammps_command`, where ``N`` (MPI ranks) is
     chosen by :func:`compute_lammps_cores` from the explicit *cores* override
     or, when ``None``, the system maximum and the potential's minimum
-    atoms-per-core.
+    atoms-per-core. GPU potentials also get ``gpus_per_core`` (GPUs per rank, as in
+    executorlib resource dicts).
     """
-    return {"cores": compute_lammps_cores(potential, n_atoms, cores)}
+    from amorphouspy.lammps.potentials.potential import get_gpus_per_core
+
+    server_kwargs = {"cores": compute_lammps_cores(potential, n_atoms, cores)}
+    gpus_per_core = get_gpus_per_core(potential)
+    if gpus_per_core:
+        server_kwargs["gpus_per_core"] = gpus_per_core
+    return server_kwargs
 
 
 def get_executor(cache_directory: Path) -> executorlib.BaseExecutor:

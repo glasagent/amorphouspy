@@ -50,7 +50,8 @@ def generate_structure(
         use_three_body: For du_teter potential, include Stillinger-Weber three-body
             terms for O-P-O / P-O-P interactions (requires P in composition).
         model_path: For the grace potential, an explicit path to an already-exported
-            native GRACE-FS YAML file. Only valid when ``potential_type="grace"``.
+            native GRACE-FS YAML file; for the mace potential, a MACE model or extracted
+            symmetrix ``.json``. Only valid for ``potential_type`` grace or mace.
 
     Returns:
         Dict with ``atoms_dict``, ``structure`` (ASE Atoms), and ``potential``.

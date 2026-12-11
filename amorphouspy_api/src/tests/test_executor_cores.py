@@ -6,6 +6,8 @@ import pytest
 from amorphouspy.lammps.potentials.potential import DEFAULT_MIN_ATOMS_PER_CORE, get_min_atoms_per_core
 from amorphouspy_api.executor import (
     compute_lammps_cores,
+    get_base_resource_dict,
+    get_lammps_resource_dict,
     get_lammps_server_kwargs,
     get_max_cores,
 )
@@ -114,3 +116,32 @@ class TestGetLammpsServerKwargs:
         """An explicit cores override is reflected in server_kwargs."""
         monkeypatch.setenv("LAMMPS_MAX_CORES", "16")
         assert get_lammps_server_kwargs("pmmcs", 6000, cores=8) == {"cores": 8}
+
+
+def test_gpu_potential_server_kwargs_have_gpus_per_core() -> None:
+    """GPU potentials count GPUs separately (executorlib's gpus_per_core); CPU potentials do not."""
+    assert get_lammps_server_kwargs("mace", 6000) == {"cores": 1, "gpus_per_core": 1}
+    assert "gpus_per_core" not in get_lammps_server_kwargs("pmmcs", 6000)
+
+
+@pytest.mark.parametrize(
+    ("partitions", "potential", "expected"),
+    [
+        ('{"mace": "azure:gpu-a100"}', "mace", "azure:gpu-a100"),
+        ('{"mace": "azure:gpu-a100"}', "pmmcs", "main"),
+        ('{"*": "big"}', "pmmcs", "big"),
+        (None, "mace", "main"),
+    ],
+)
+def test_lammps_partition_per_potential(
+    monkeypatch: pytest.MonkeyPatch, partitions: str | None, potential: str, expected: str
+) -> None:
+    """SLURM_LAMMPS_PARTITIONS routes the LAMMPS steps of a potential; other steps keep SLURM_PARTITION."""
+    monkeypatch.setenv("EXECUTOR_TYPE", "slurm")
+    monkeypatch.setenv("SLURM_PARTITION", "main")
+    if partitions is None:
+        monkeypatch.delenv("SLURM_LAMMPS_PARTITIONS", raising=False)
+    else:
+        monkeypatch.setenv("SLURM_LAMMPS_PARTITIONS", partitions)
+    assert get_lammps_resource_dict(potential, 6000)["partition"] == expected
+    assert get_base_resource_dict()["partition"] == "main"

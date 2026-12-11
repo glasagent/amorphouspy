@@ -53,7 +53,7 @@ glass = result["structure"]     # Quenched ASE Atoms
 | `potential` | `DataFrame` | — | Potential configuration (from `generate_potential()`) |
 | `temperature_high` | `float` | — | Maximum (melting) temperature in K |
 | `temperature_low` | `float` | — | Final (glass) temperature in K |
-| `cooling_rate` | `float \| None` | `None` | Cooling rate in K/s; `None` uses the protocol default (`1e13` for GRACE, `1e12` otherwise) |
+| `cooling_rate` | `float \| None` | `None` | Cooling rate in K/s; `None` uses the protocol default (`1e13` for GRACE and MACE, `1e12` otherwise) |
 | `equilibration_steps` | `int \| None` | `None` | Override for the fixed equilibration stages inside the protocol (for GRACE, only the NPT holds). If `None`, each protocol uses its own production defaults. |
 | `timestep` | `float` | `1.0` | MD timestep in femtoseconds |
 | `thermostat` | `str` | — (required) | `"nose_hoover"` or `"langevin"`; applies to every protocol stage after stage 0. Whether a stage runs NVT or NPT is fixed by the protocol |
@@ -80,7 +80,7 @@ from amorphouspy import melt_quench_simulation
 
 result = melt_quench_simulation(
     structure=atoms,
-    potential=potential,  # potential name determines the protocol (pmmcs, bjp, shik, bmp-*, yang2026, grace)
+    potential=potential,  # potential name determines the protocol (pmmcs, bjp, shik, bmp-*, yang2026, grace, mace)
     thermostat="nose_hoover",
 )
 ```
@@ -150,7 +150,7 @@ NPT-based protocol from Yang et al., *J. Non-Cryst. Solids* **684**, 124104 (202
 
 ### GRACE Protocol
 
-Protocol for the GRACE-FS machine-learned potential, with a default melt temperature of **3500 K** and a default cooling rate of **10 K/ps**:
+Protocol for the GRACE-FS and MACE machine-learned potentials, with a default melt temperature of **3500 K** and a default cooling rate of **10 K/ps**:
 
 | Stage | Temperature range | Ensemble | Duration |
 |---|---|---|---|

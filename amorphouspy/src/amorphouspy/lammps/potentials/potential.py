@@ -17,6 +17,7 @@ from . import bjp_potential as bjp
 from . import bmp_potential as bmp
 from . import du_teter_potential as du_teter
 from . import grace_potential as grace
+from . import mace_potential as mace
 from . import pmmcs_potential as pmmcs
 from . import shik_potential as shik
 from . import yang_potential as yang2026
@@ -40,8 +41,9 @@ _CLASSICAL_PREFERENCE = (
     "du_teter_dbx_generalized",
     "yang2026",
 )
-# grace is never auto-selected (see select_potential); it is only used when chosen explicitly.
-POTENTIAL_PREFERENCE = (*_CLASSICAL_PREFERENCE, "grace")
+# The machine-learned potentials are never auto-selected (see select_potential); they are only used when chosen
+# explicitly.
+POTENTIAL_PREFERENCE = (*_CLASSICAL_PREFERENCE, "grace", "mace")
 
 _POTENTIAL_MODULES = {
     "pmmcs": pmmcs,
@@ -53,6 +55,13 @@ _POTENTIAL_MODULES = {
     "bmp-screened-harmonic": bmp,
     "yang2026": yang2026,
     "grace": grace,
+    "mace": mace,
+}
+
+# Machine-learned potentials: the only ones that take a model_path.
+_ML_GENERATORS = {
+    "grace": grace.generate_grace_potential,
+    "mace": mace.generate_mace_potential,
 }
 
 
@@ -115,6 +124,16 @@ def get_min_atoms_per_core(potential_type: str) -> int:
     return min_atoms_per_core
 
 
+def get_gpus_per_core(potential_type: str) -> int:
+    """Return the GPUs per MPI rank *potential_type* runs with (0 for CPU potentials).
+
+    Same meaning as ``gpus_per_core`` in executorlib resource dicts; GPU potential modules declare
+    ``GPUS_PER_CORE``.
+    """
+    mod = _POTENTIAL_MODULES.get(potential_type.lower())
+    return getattr(mod, "GPUS_PER_CORE", 0) if mod is not None else 0
+
+
 def _is_compatible(name: str, elements: set[str]) -> bool:
     """Check whether *elements* are jointly supported by potential *name*.
 
@@ -136,8 +155,8 @@ def select_potential(elements: set[str]) -> str | None:
     Potentials are tried in preference order: pmmcs → bmp → shik → bjp → du_teter → yang2026.
     When boron (B) is present, ``bmp-screened-harmonic`` is preferred over ``bmp-harmonic``
     because its three-body term explicitly covers B-O-B and B-O-Si interactions.
-    ``grace`` is never auto-selected: it needs a manually exported model and is far more
-    expensive, so it is only used when chosen explicitly.
+    ``grace`` and ``mace`` are never auto-selected: they need a model (and, for mace, a GPU build of
+    LAMMPS) and are far more expensive, so they are only used when chosen explicitly.
 
     Args:
         elements: Element symbols required by the composition.
@@ -182,22 +201,23 @@ def generate_potential(  # noqa: PLR0911
     Args:
         atoms_dict: Structure dict from ``get_structure_dict()``.
         potential_type: One of ``"pmmcs"``, ``"bjp"``, ``"shik"``, ``"du_teter"``,
-            ``"bmp-harmonic"``, ``"bmp-screened-harmonic"``, ``"yang2026"``, or ``"grace"``.
+            ``"bmp-harmonic"``, ``"bmp-screened-harmonic"``, ``"yang2026"``, ``"grace"``, or ``"mace"``.
         electrostatics: Coulomb solver settings. Defaults to DSF with each
             potential's built-in cutoffs and damping parameter.
         use_three_body: For du_teter potential, include Stillinger-Weber three-body
             terms for O-P-O / P-O-P interactions (requires P in composition).
             No effect for other potentials.
         model_path: For the grace potential, an explicit path to an already-exported
-            native GRACE-FS YAML file; None uses the default cache location. Only valid
-            when ``potential_type="grace"``.
+            native GRACE-FS YAML file; None uses the default cache location. For the mace
+            potential, a MACE model (``.model``) or an extracted symmetrix ``.json`` where LAMMPS
+            runs; None uses ``$AMORPHOUSPY_MACE_MODEL`` there. Only valid for grace and mace.
 
     Returns:
         DataFrame with columns Name, Filename, Model, Species, Config.
 
     Raises:
         ValueError: If use_three_body is True for a non-du_teter potential, or if
-            model_path is given for a non-grace potential.
+            model_path is given for a potential other than grace or mace.
 
     Example:
         >>> potential = generate_potential(struct_dict, potential_type="shik")
@@ -207,6 +227,7 @@ def generate_potential(  # noqa: PLR0911
         >>> potential = generate_potential(struct_dict, potential_type="yang2026")
         >>> potential = generate_potential(struct_dict, potential_type="grace")
         >>> potential = generate_potential(struct_dict, potential_type="grace", model_path="/data/models/FS_model.yaml")
+        >>> potential = generate_potential(struct_dict, potential_type="mace")
 
     """
     # Validate that use_three_body is only set for du_teter potentials
@@ -214,8 +235,8 @@ def generate_potential(  # noqa: PLR0911
         msg = f"use_three_body is only supported for du_teter potential, got '{potential_type}'"
         raise ValueError(msg)
 
-    if model_path is not None and potential_type.lower() != "grace":
-        msg = f"model_path is only supported for the grace potential, got '{potential_type}'"
+    if model_path is not None and potential_type.lower() not in _ML_GENERATORS:
+        msg = f"model_path is only supported for the grace and mace potentials, got '{potential_type}'"
         raise ValueError(msg)
 
     if potential_type.lower() == "pmmcs":
@@ -232,8 +253,8 @@ def generate_potential(  # noqa: PLR0911
         return bmp.generate_bmp_potential(atoms_dict, variant=variant, electrostatics=electrostatics)
     if potential_type.lower() == "yang2026":
         return yang2026.generate_yang2026_potential(atoms_dict, electrostatics=electrostatics)
-    if potential_type.lower() == "grace":
-        return grace.generate_grace_potential(atoms_dict, model_path=model_path)
+    if potential_type.lower() in _ML_GENERATORS:
+        return _ML_GENERATORS[potential_type.lower()](atoms_dict, model_path=model_path)
     msg = f"Unsupported potential type: {potential_type}"
     raise ValueError(msg)
 

@@ -83,4 +83,3 @@ The `grace_protocol` uses a default melt temperature of **3500 K** and a default
 - **Cost**: much slower per atom and step than the classical potentials; plan system sizes and run lengths accordingly. The minimum atoms-per-core used for automatic core selection (500) is a placeholder that has not yet been benchmarked.
 - **Model export** is a manual step in a separate Python ≤ 3.12 environment.
 - **Single-layer checkpoints only** (`pair_style grace/fs`).
-- **API**: the API always sends its own `quench_rate` (default `1e12` K/s), so GRACE jobs submitted through the API cool at 1 K/ps unless `quench_rate` is set.

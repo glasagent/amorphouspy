@@ -70,6 +70,7 @@ nav:
         - BMP (Bertani-Menziani-Pedone): theory/potentials/bmp.md
         - Yang2026 (Yang et al.): theory/potentials/yang2026.md
         - GRACE-FS (machine-learned): theory/potentials/grace.md
+        - MACE (machine-learned, GPU): theory/potentials/mace.md
     - Simulation Workflows:
         - theory/workflows/index.md
         - Melt-Quench: theory/workflows/melt_quench.md

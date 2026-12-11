@@ -41,6 +41,14 @@ def _timestep(value: float | None) -> float:
     return value
 
 
+def _quench_rate(value: float | None) -> float:
+    """Return a quench rate that ``submit_job`` has already resolved from ``None``."""
+    if value is None:
+        msg = "quench_rate must be resolved before running the pipeline"
+        raise ValueError(msg)
+    return value
+
+
 # ---------------------------------------------------------------------------
 # Step wrapper functions
 # ---------------------------------------------------------------------------
@@ -69,7 +77,7 @@ def _run_melt_quench(submission: JobSubmission, config: BaseModel, result: dict)
         structure=result["structure_generation"]["structure"],
         potential=result["structure_generation"]["potential"],
         potential_type=submission.potential,
-        cooling_rate=int(submission.simulation.quench_rate),
+        cooling_rate=int(_quench_rate(submission.simulation.quench_rate)),
         timestep=_timestep(submission.simulation.timestep),
         temperature_high=submission.simulation.melt_temperature,
         temperature_low=300.0,
@@ -152,7 +160,7 @@ def _submit_viscosity(
         base_future=base_future,
         temperatures=config.temperatures,
         temp_high=float(melt_temp) if melt_temp is not None else None,
-        cooling_rate=int(submission.simulation.quench_rate),
+        cooling_rate=int(_quench_rate(submission.simulation.quench_rate)),
         timestep=_timestep(config.timestep),
         n_timesteps=config.n_timesteps,
         n_dump=config.n_dump,

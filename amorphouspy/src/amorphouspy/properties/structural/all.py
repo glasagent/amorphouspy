@@ -6,6 +6,7 @@ Author: Achraf Atila (achraf.atila@bam.de)
 from __future__ import annotations
 
 import logging
+import os
 import warnings
 from concurrent.futures import ProcessPoolExecutor
 from functools import partial
@@ -1559,7 +1560,9 @@ def _resolve_effective_n_jobs(
 
     Decision order:
         1. Determine the worker budget from ``server_kwargs["cores"]``,
-            defaulting to one when it is not configured.
+            defaulting to one when it is not configured. For GPU runs
+            (``server_kwargs["gpus_per_core"] > 0``) the cores only drive the GPUs, so the
+            budget is the CPUs available to this process.
         2. If ``n_jobs`` is explicitly provided, it must be >= 1 and is used.
         3. If ``n_jobs`` is ``None``, choose an automatic value from available
             cores:
@@ -1579,7 +1582,9 @@ def _resolve_effective_n_jobs(
         raise ValueError(msg)
 
     configured_cores = 1
-    if isinstance(server_kwargs, dict):
+    if isinstance(server_kwargs, dict) and server_kwargs.get("gpus_per_core", 0) > 0:
+        configured_cores = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+    elif isinstance(server_kwargs, dict):
         cores = server_kwargs.get("cores", 1)
         if isinstance(cores, int) and cores >= 1:
             configured_cores = cores
