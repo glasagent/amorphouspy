@@ -217,11 +217,11 @@
                     <div id="fictive-temperature-div" style="height: 400px;"></div>
                     <p style="font-size: 0.9em; color: #666; margin-top: 10px;">
                         {{ "Potential energy" if fictive_temperature.quantity == "energy_pot" else "Volume" }}
-                        during cooling, averaged in 25&nbsp;K bins of the measured temperature, and fitted with a hyperbola
+                        during cooling, averaged in 25&nbsp;&deg;C bins of the measured temperature, and fitted with a hyperbola
                         whose asymptotes are the glass and liquid lines (Patrone et al., Polymer 87, 246 (2016)).
                         Their intersection is the fictive temperature T<sub>f</sub> of the glass at the simulated cooling
                         rate; the &plusmn; value is the statistical (bootstrap) uncertainty only. At MD cooling rates
-                        T<sub>f</sub> lies several hundred K above experimental values.
+                        T<sub>f</sub> lies several hundred &deg;C above experimental values.
                     </p>
                     {% endif %}
                 </div>
