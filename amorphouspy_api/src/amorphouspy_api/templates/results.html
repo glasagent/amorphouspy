@@ -109,13 +109,14 @@
             <div class="section-title" style="margin-top: 25px;">Computation Time</div>
             {% for item in step_timings %}
             <div class="property">
-                <span class="property-label">{{ item.name }}:</span>
+                <span class="property-label">{{ item.name }}{% if item.gpu %} <small title="Ran on GPU">(GPU)</small>{% endif %}:</span>
                 <span class="property-value">{{ item.runtime }}</span>
             </div>
             {% endfor %}
-            <div class="property" style="border-top: 2px solid #667eea; font-weight: bold;">
-                <span class="property-label">Core Hours:</span>
-                <span class="property-value">{{ total_core_hours }}</span>
+            <div class="property" style="border-top: 2px solid #667eea; font-weight: bold;"
+                {% if total_gpu_hours %}title="GPU time is reported as-is, not converted to core-equivalents.{% if gpu_partitions %} GPU partition: {{ gpu_partitions | join(', ') }}{% endif %}"{% endif %}>
+                <span class="property-label"{% if total_gpu_hours %} style="cursor: help;"{% endif %}>Compute{% if total_gpu_hours %} &#9432;{% endif %}:</span>
+                <span class="property-value">{{ total_core_hours }}{% if total_gpu_hours %} · {{ total_gpu_hours }}{% endif %}</span>
             </div>
             {% if job_status == 'completed' %}
             <div class="property" style="font-weight: bold;">

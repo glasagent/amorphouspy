@@ -124,6 +124,15 @@ def test_gpu_potential_server_kwargs_have_gpus_per_core() -> None:
     assert "gpus_per_core" not in get_lammps_server_kwargs("pmmcs", 6000)
 
 
+def test_gpu_potential_slurm_resource_dict_records_gpus(monkeypatch: pytest.MonkeyPatch) -> None:
+    """On SLURM, the resource dict records the step's total GPUs (ranks x GPUs per rank) as gpus_per_core."""
+    monkeypatch.setenv("EXECUTOR_TYPE", "slurm")
+    monkeypatch.setenv("LAMMPS_MAX_CORES", "16")
+    assert get_lammps_resource_dict("mace", 6000)["gpus_per_core"] == 1
+    assert get_lammps_resource_dict("mace", 6000, cores=2)["gpus_per_core"] == 2
+    assert "gpus_per_core" not in get_lammps_resource_dict("pmmcs", 6000)
+
+
 @pytest.mark.parametrize(
     ("partitions", "potential", "expected"),
     [

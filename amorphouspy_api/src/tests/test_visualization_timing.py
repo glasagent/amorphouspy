@@ -40,15 +40,19 @@ def _write_cache(
     runtime: float | None,
     cores: int | None = None,
     deps: list[str] | None = None,
+    resource_dict: dict | None = None,
 ) -> None:
     """Write a minimal executorlib-style output cache file.
 
     ``deps`` are dependency *filenames* stored as ``FutureItem`` inputs.
+    ``resource_dict`` overrides the ``{"cores": cores}`` resource dict.
     """
     with h5py.File(path, "w") as hdf:
         if runtime is not None:
             hdf["runtime"] = _pickled(runtime)
-        if cores is not None:
+        if resource_dict is not None:
+            hdf["resource_dict"] = _pickled(resource_dict)
+        elif cores is not None:
             hdf["resource_dict"] = _pickled({"cores": cores})
         if deps:
             kwargs = {f"result_{i}": _FakeFuture(name) for i, name in enumerate(deps)}
@@ -227,7 +231,7 @@ class TestFoldSteps:
         }
         steps = _fold_steps(nodes)
         assert set(steps) == {"viscosity"}
-        wall, core_seconds = steps["viscosity"]
+        wall, core_seconds, _gpu_seconds = steps["viscosity"]
         # Slowest sub-job (500) + collect (5); deps to base are outside the subtree.
         assert wall == pytest.approx(505.0)
         # (500 + 300) * 2 cores + 5 * 1.
@@ -240,8 +244,8 @@ class TestFoldSteps:
             "structure_generation": _TimingNode("structure_generation", runtime=10.0, cores=1, deps=[]),
         }
         steps = _fold_steps(nodes)
-        assert steps["melt_quench"] == pytest.approx((100.0, 200.0))
-        assert steps["structure_generation"] == pytest.approx((10.0, 10.0))
+        assert steps["melt_quench"] == pytest.approx((100.0, 200.0, 0.0))
+        assert steps["structure_generation"] == pytest.approx((10.0, 10.0, 0.0))
 
     def test_root_merge_node_excluded(self) -> None:
         """The empty-label merge node is not shown as a step."""
@@ -283,7 +287,25 @@ class TestTimingIntegration:
         # root(2) + viscosity collect(5) + viscosity_2000K(500) + structure_generation(10) = 517.
         assert ctx["total_runtime"] == _format_runtime(517.0)
         # Sum of every task's core-seconds: 10 + 200 + 1000 + 5 + 2 = 1217 core-s.
-        assert ctx["total_core_hours"] == f"{1217 / 3600 * 60:.0f} min"
+        assert ctx["total_core_hours"] == f"{1217 / 3600 * 60:.0f} core-min"
+        assert ctx["total_gpu_hours"] == ""
+
+    def test_gpu_hours_reported_separately(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """GPU steps add GPU time (worker x gpus_per_core, executorlib semantics) and name their partition."""
+        _build_job(tmp_path)
+        _write_cache(
+            tmp_path / "abc_melt_quench_o.h5",
+            runtime=7200.0,
+            resource_dict={"cores": 1, "threads_per_core": 2, "gpus_per_core": 2, "partition": "azure:gpu-a100"},
+            deps=["abc_structure_generation_o.h5"],
+        )
+        self._patch_cache_dir(monkeypatch, tmp_path)
+
+        ctx = prepare_timing_context("abc")
+        # 7200 s x 1 worker x 2 GPUs (2 ranks x 1 GPU each) = 4 GPU-h.
+        assert ctx["total_gpu_hours"] == "4.0 GPU-h"
+        assert ctx["gpu_partitions"] == ["azure:gpu-a100"]
+        assert [item["gpu"] for item in ctx["step_timings"]] == [False, True, False]
 
     def test_step_rows_ordered_and_named(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """Step rows use display names in the canonical order."""
