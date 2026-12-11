@@ -71,3 +71,18 @@ def test_build_fictive_temperature_plot_without_fit() -> None:
     """No plot when the melt-quench result carries no (successful) fit."""
     assert build_fictive_temperature_plot({}) is None
     assert build_fictive_temperature_plot({"fictive_temperature": None}) is None
+
+
+def test_build_fictive_temperature_plot_labels_inherent_structures() -> None:
+    """Fits on QSQ inherent structures are labelled as minimised energies."""
+    fit = {
+        "fictive_temperature": 2000.0,
+        "value_at_fictive_temperature": 0.0,
+        "slope_glass": 0.0,
+        "slope_liquid": 1.0,
+        "quantity": "inherent_energy_pot",
+        "binned_temperature": [1000.0, 3000.0],
+        "binned_value": [0.0, 1000.0],
+    }
+    fig = json.loads(build_fictive_temperature_plot({"fictive_temperature": fit}))
+    assert fig["layout"]["yaxis"]["title"]["text"] == "Minimised potential energy (eV)"

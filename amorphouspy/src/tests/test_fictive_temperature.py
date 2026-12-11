@@ -80,3 +80,20 @@ def test_melt_quench_uses_cooling_stage():
 def test_melt_quench_without_cooling_stage_returns_none():
     """Histories without a temperature drop give no fit."""
     assert fictive_temperature_from_melt_quench([None, {"temperature": np.full(10, 300.0)}]) is None
+
+
+def test_melt_quench_prefers_inherent_structures():
+    """QSQ stages are fitted on their minimised energies at the exact cycle temperatures, trimming the first 10 %."""
+    cycle_t = np.arange(4000.0, 299.0, -1.0)
+    e_is = 1000.0 + 2.0 * np.maximum(cycle_t - 2500.0, 0.0)  # frozen below T_f = 2500 K
+    stage = {
+        "temperature": np.linspace(4000.0, 300.0, 50),
+        "energy_pot": np.zeros(50),  # interleaved MD/minimiser rows: not used
+        "inherent_temperature": cycle_t,
+        "inherent_energy_pot": e_is,
+    }
+    fit = fictive_temperature_from_melt_quench([None, stage], n_bootstrap=0)
+    assert fit["quantity"] == "inherent_energy_pot"
+    assert fit["fictive_temperature"] == pytest.approx(2500.0, abs=15.0)
+    assert fit["slope_glass"] == pytest.approx(0.0, abs=0.05)
+    assert fit["temperature_range"][1] == pytest.approx(4000.0 - 0.1 * 3700.0, abs=1.0)

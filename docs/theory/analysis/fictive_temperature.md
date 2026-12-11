@@ -29,6 +29,15 @@ The fictive temperature $T_f$ is the temperature at which the structure of a gla
 
 A fit whose $T_f$ lies within 10% of the edges of the fitting window is rejected, as no transition was found inside it.
 
+### Quasi-slow quenching
+
+For glasses made by [quasi-slow quenching](../workflows/melt_quench.md), the cooling stage alternates NVT-MD and energy minimisation, so its raw thermo output is not a cooling curve. The stage instead records the minimised (inherent-structure) energy and volume of every cycle. `fictive_temperature_from_melt_quench` fits these against the exact cycle temperatures and reports `quantity = "inherent_energy_pot"`.
+
+- **Liquid branch:** above $T_f$ the inherent-structure energy decreases on cooling, as the liquid still samples deeper minima.
+- **Glass branch:** below $T_f$ it decreases much more slowly. It isn't flat, because QSQ keeps annealing.
+- **Trimming:** the first 10 % of the range are excluded by default (`trim_top`). There, the first minimisations shrink the box from the melt volume, which gives a transient drop.
+- **System size:** the kink is weaker than for an equilibrium inherent-structure analysis and needs reasonably large systems. For 300 atoms with 10 K steps the uncertainty was about ±450 K. The minimised volume was too noisy at that size.
+
 ### Which property?
 
 By default the **potential energy** is fitted. It is recorded for every protocol and its liquid branch is close to linear. The volume can be requested with `quantity="volume"`, but it is only meaningful for protocols that cool in NPT (BJP, SHIK, Yang2026) and its liquid branch can be strongly curved (e.g. SHIK), in which case the fit is rejected. For protocols that cool in NVT (PMMCS, BMP, Du/Teter), the energy-based $T_f$ refers to the fixed density of the melt. Energy- and volume-based fictive temperatures need not coincide, since enthalpy and volume relax differently (Li et al., *J. Chem. Phys.* **147**, 074501 (2017)).

@@ -122,7 +122,12 @@ def build_temperature_time_plot(mq_data: dict[str, Any]) -> str | None:
     return json.dumps(fig)
 
 
-_QUANTITY_LABELS = {"energy_pot": "Potential energy (eV)", "volume": "Volume (\u00c5\u00b3)"}
+_QUANTITY_LABELS = {
+    "energy_pot": "Potential energy (eV)",
+    "volume": "Volume (\u00c5\u00b3)",
+    "inherent_energy_pot": "Minimised potential energy (eV)",
+    "inherent_volume": "Minimised volume (\u00c5\u00b3)",
+}
 _K_TO_C = 273.15
 
 

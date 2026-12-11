@@ -234,7 +234,7 @@ def fictive_temperature_from_melt_quench(
     simulation_history: list[dict[str, Any] | None],
     *,
     quantity: Literal["energy_pot", "volume"] = "energy_pot",
-    trim_top: float = 0.05,
+    trim_top: float | None = None,
     **fit_kwargs: Any,  # noqa: ANN401
 ) -> dict[str, Any] | None:
     """Fit the fictive temperature from the cooling stage of a melt-quench history.
@@ -244,30 +244,51 @@ def fictive_temperature_from_melt_quench(
     and its liquid branch is close to linear. The volume is only meaningful for
     protocols that cool in NPT and its liquid branch can be strongly curved.
 
+    If the cooling stage carries inherent-structure data (``inherent_temperature``
+    and ``inherent_<quantity>``, the minimised states of quasi-slow quenching),
+    these are fitted instead of the raw thermo output, which interleaves MD and
+    minimiser rows. Their temperatures are the exact cycle temperatures; the
+    first cycles are trimmed nonetheless, because the first minimisations shrink
+    the box from the melt volume, which gives a transient drop. Below the
+    fictive temperature QSQ keeps lowering the inherent-structure energy, but
+    much more slowly than above it.
+
     Args:
         simulation_history: Per-stage thermo dicts as returned by
             :func:`~amorphouspy.fabrication.meltquench.melt_quench_simulation`
             (``result``) with at least ``temperature`` and *quantity*.
         quantity: Thermo key to fit, ``"energy_pot"`` (default) or ``"volume"``.
         trim_top: Fraction of the temperature drop excluded at the start of the
-            ramp, where the system still lags behind the thermostat. Ignored if
+            ramp, where the system still lags behind the thermostat (linear
+            quench) or the box relaxes from the melt volume (QSQ). ``None`` uses
+            0.05 for a linear quench and 0.1 for inherent structures. Ignored if
             ``t_max`` is given.
         **fit_kwargs: Forwarded to :func:`fictive_temperature_from_cooling`.
 
     Returns:
         The fit result of :func:`fictive_temperature_from_cooling` extended by
-        ``quantity``, or ``None`` if no cooling stage was found.
+        ``quantity`` (``"inherent_<quantity>"`` for inherent-structure data), or
+        ``None`` if no cooling stage was found.
     """
     stage = _find_cooling_stage(simulation_history)
     if stage is None:
         return None
 
-    temp = np.asarray(stage["temperature"], dtype=float)
-    if fit_kwargs.get("t_max") is None and trim_top > 0:
+    inherent_key = f"inherent_{quantity}"
+    if inherent_key in stage and "inherent_temperature" in stage:
+        temp = np.asarray(stage["inherent_temperature"], dtype=float)
+        values, label, default_trim = stage[inherent_key], inherent_key, 0.1
+        t_start, t_end = float(temp[0]), float(temp[-1])
+    else:
+        temp = np.asarray(stage["temperature"], dtype=float)
+        values, label, default_trim = stage[quantity], quantity, 0.05
         k = max(1, temp.size // 20)
         t_start, t_end = float(np.mean(temp[:k])), float(np.mean(temp[-k:]))
-        fit_kwargs["t_max"] = t_start - trim_top * (t_start - t_end)
 
-    fit = fictive_temperature_from_cooling(temp, stage[quantity], **fit_kwargs)
-    fit["quantity"] = quantity
+    trim = default_trim if trim_top is None else trim_top
+    if fit_kwargs.get("t_max") is None and trim > 0:
+        fit_kwargs["t_max"] = t_start - trim * (t_start - t_end)
+
+    fit = fictive_temperature_from_cooling(temp, values, **fit_kwargs)
+    fit["quantity"] = label
     return fit
