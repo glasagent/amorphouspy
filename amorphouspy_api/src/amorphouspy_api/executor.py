@@ -153,6 +153,14 @@ def get_lammps_resource_dict(potential: str, n_atoms: int, cores: int | None = N
     internal ``mpiexec -n <cores>``.  On other executors the dict is empty
     (LAMMPS core count is handled via ``get_lammps_server_kwargs`` instead).
 
+    GPU potentials also get ``gpus_per_core``.  Here it has executorlib's meaning:
+    GPUs per Python worker (``cores``, which is 1), so it holds the step's **total**
+    GPU count, i.e. LAMMPS ranks x GPUs per rank.  (In ``server_kwargs`` the same key
+    means GPUs per MPI rank, see :func:`get_lammps_server_kwargs`.)  executorlib's
+    pysqa spawner drops this key before rendering the submission template, so it does
+    not change the Slurm request; it is kept in the cached task so GPU
+    hours can be reported.
+
     Args:
         potential: Potential identifier used to pick the minimum atoms-per-core.
         n_atoms: Number of atoms in the simulation cell.
@@ -161,9 +169,15 @@ def get_lammps_resource_dict(potential: str, n_atoms: int, cores: int | None = N
     Returns:
         Dictionary with LAMMPS-specific resource settings.
     """
+    from amorphouspy.lammps.potentials.potential import get_gpus_per_core
+
     base = get_base_resource_dict()
     if _is_slurm():
-        base["threads_per_core"] = compute_lammps_cores(potential, n_atoms, cores)
+        ranks = compute_lammps_cores(potential, n_atoms, cores)
+        base["threads_per_core"] = ranks
+        gpus_per_rank = get_gpus_per_core(potential)
+        if gpus_per_rank:
+            base["gpus_per_core"] = ranks * gpus_per_rank
         partitions = json.loads(os.environ.get("SLURM_LAMMPS_PARTITIONS", "{}"))
         partition = partitions.get(potential, partitions.get("*"))
         if partition:
@@ -178,8 +192,10 @@ def get_lammps_server_kwargs(potential: str, n_atoms: int, cores: int | None = N
     :func:`amorphouspy.lammps.runner.get_lammps_command`, where ``N`` (MPI ranks) is
     chosen by :func:`compute_lammps_cores` from the explicit *cores* override
     or, when ``None``, the system maximum and the potential's minimum
-    atoms-per-core. GPU potentials also get ``gpus_per_core`` (GPUs per rank, as in
-    executorlib resource dicts).
+    atoms-per-core. GPU potentials also get ``gpus_per_core``, meaning GPUs **per MPI
+    rank** (total GPUs = ``cores`` x ``gpus_per_core``), see
+    :func:`amorphouspy.lammps.runner.get_lammps_command`.  Note that in
+    :func:`get_lammps_resource_dict` the same key holds the step's total GPU count.
     """
     from amorphouspy.lammps.potentials.potential import get_gpus_per_core
 
