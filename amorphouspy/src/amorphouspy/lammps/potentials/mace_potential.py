@@ -66,7 +66,7 @@ PAIR_STYLES = {
     "float32-mixed": f"{_FP64_STYLE}/float32-mixed",
 }
 # Precision of MD runs with precision="auto"
-AUTO_MD_PRECISION = "float32"
+AUTO_MD_PRECISION = "float32-mixed"
 _AUTO_MARKER = f"# precision auto: {AUTO_MD_PRECISION} for MD, float64 for minimization and static runs\n"
 
 # One MPI rank per GPU. A single GPU is saturated from ~2000 atoms on (A100/H100, flat throughput
@@ -112,8 +112,8 @@ def generate_mace_potential(
         model_path: MACE model (``.model``) to extract at run time, or an already extracted
             symmetrix ``.json`` covering all elements. Must exist where LAMMPS runs. None uses
             ``$AMORPHOUSPY_MACE_MODEL`` at run time.
-        precision: ``"auto"`` (float32 for MD, float64 for minimization and static runs, as
-            recommended for MACE), ``"float64"``, ``"float32"`` (about 2x faster on GPUs), or
+        precision: ``"auto"`` (float32-mixed for MD, float64 for minimization and static runs),
+            ``"float64"``, ``"float32"`` (about 2x faster on GPUs), or
             ``"float32-mixed"`` (GPU only, about 1.3x faster than float32: fp16 tensor-core GEMMs
             scaled over the whole system, so one extremely close contact degrades all forces).
 
