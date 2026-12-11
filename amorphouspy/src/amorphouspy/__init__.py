@@ -36,6 +36,10 @@ from amorphouspy.properties.diffusion import (
     save_frames,
 )
 from amorphouspy.properties.elastic import elastic_simulation
+from amorphouspy.properties.fictive_temperature import (
+    fictive_temperature_from_cooling,
+    fictive_temperature_from_melt_quench,
+)
 from amorphouspy.properties.structural.all import (
     analyze_structure,
     find_rdf_minimum,
@@ -127,6 +131,8 @@ __all__ = [
     "elastic_simulation",
     "extract_composition",
     "extract_equilibration_frames",
+    "fictive_temperature_from_cooling",
+    "fictive_temperature_from_melt_quench",
     "find_rdf_minimum",
     "fit_arrhenius",
     "fit_vft",

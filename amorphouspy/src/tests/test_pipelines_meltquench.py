@@ -111,6 +111,7 @@ class TestRunMeltQuench:
             "temperature_trajectory",
             "steps_trajectory",
             "simulation_history",
+            "fictive_temperature",
             "timestep",
             "cooling_rate",
             "temperature_high",
@@ -119,6 +120,8 @@ class TestRunMeltQuench:
             "n_print_thermo",
         }
         assert set(result.keys()) == expected_keys
+        # the mock history has no cooling stage
+        assert result["fictive_temperature"] is None
 
     @patch("amorphouspy.pipelines.meltquench.melt_quench_simulation")
     def test_default_temperature_high_from_protocol(self, mock_mq: MagicMock) -> None:

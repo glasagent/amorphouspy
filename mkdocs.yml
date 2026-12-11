@@ -91,6 +91,7 @@ nav:
         - Structure Factor: theory/analysis/structure_factor.md
         - Self-Diffusion & MSD: theory/analysis/diffusion.md
         - CTE Analysis: theory/analysis/cte_analysis.md
+        - Fictive Temperature: theory/analysis/fictive_temperature.md
         - Trajectory Averaging: theory/analysis/trajectory_averaging.md
   - Developers:
     - developers/contributing.md
