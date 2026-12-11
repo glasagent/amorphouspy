@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from amorphouspy_api.visualization.meltquench import build_fictive_temperature_plot, build_temperature_time_plot
 
 
@@ -36,27 +37,33 @@ def test_build_temperature_time_plot_excludes_structural_sampling_stage() -> Non
 
 
 def test_build_fictive_temperature_plot_draws_fit_and_asymptotes() -> None:
-    """The cooling curve is shown with the fit, both asymptotes meeting at T_f, and a T_f label."""
+    """The plot is in degC and the glass and liquid asymptotes meet at T_f."""
+    t_f, b, b_liq, w = 2000.0, 1.0, 3.0, 100.0
+    temps = [300.0 + 25.0 * i for i in range(130)]
+    values = [
+        -100.0 + b * (t - t_f) + (b_liq - b) * ((t - t_f) / 2 + ((t - t_f) ** 2 / 4 + w**2) ** 0.5) for t in temps
+    ]
     fit = {
-        "fictive_temperature": 2000.0,
+        "fictive_temperature": t_f,
         "fictive_temperature_std": 12.0,
         "value_at_fictive_temperature": -100.0,
-        "slope_glass": 1.0,
-        "slope_liquid": 3.0,
-        "transition_width": 100.0,
+        "slope_glass": b,
+        "slope_liquid": b_liq,
+        "transition_width": w,
         "quantity": "energy_pot",
-        "binned_temperature": [500.0, 1500.0, 2500.0, 3500.0],
-        "binned_value": [-1600.0, -600.0, 1400.0, 4400.0],
+        "binned_temperature": temps,
+        "binned_value": values,
     }
     fig = json.loads(build_fictive_temperature_plot({"fictive_temperature": fit}))
+    traces = {trace["name"]: trace for trace in fig["data"]}
 
-    names = [trace["name"] for trace in fig["data"]]
-    assert names == ["Cooling curve (binned)", "Fit", "Glass line", "Liquid line"]
-    glass, liquid = fig["data"][2], fig["data"][3]
-    assert glass["x"][-1] == liquid["x"][0] == 2000.0
+    glass, liquid = traces["Glass line"], traces["Liquid line"]
+    assert glass["x"][-1] == liquid["x"][0] == pytest.approx(t_f - 273.15)
     assert glass["y"][-1] == liquid["y"][0] == -100.0
-    assert glass["y"][0] == -100.0 + 1.0 * (500.0 - 2000.0)
-    assert "2000 \u00b1 12 K" in fig["layout"]["annotations"][0]["text"]
+    assert traces["Cooling curve (binned)"]["x"][0] == pytest.approx(300.0 - 273.15)
+
+    assert "1727 \u00b1 12 \u00b0C" in fig["layout"]["annotations"][0]["text"]
+    assert fig["layout"]["xaxis"]["title"]["text"] == "Temperature (\u00b0C)"
     assert fig["layout"]["yaxis"]["title"]["text"] == "Potential energy (eV)"
 
 
