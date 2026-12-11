@@ -379,3 +379,73 @@ def prepare_vdos_plots(vdos_data: dict[str, Any], debye: dict[str, float] | None
             plots[key] = json.dumps(fig)
     plots["summary"] = _build_summary(vdos_data, debye)
     return plots
+
+
+def atom_band_view(atom_vdos: dict[str, Any], frequency_thz: float, *, top: int = 10) -> dict[str, Any]:
+    """Return which atoms vibrate in the band of ``frequency_thz``, from the stored per-atom band weights.
+
+    Args:
+        atom_vdos: ``result_data["vdos"]["atom_vdos"]`` as stored by the pipeline.
+        frequency_thz: A frequency in THz inside the stored bands.
+        top: Number of most strongly vibrating atoms to list.
+
+    Returns:
+        A dict with the band (``band_thz``, ``band_cm1``, ``band_weight``: its share of the VDOS), ``relative_weight``
+        (one value per atom in structure order, 1 = the average atom of the band), ``group_shares`` (each group's
+        share of the band) and ``group_means`` (each group's mean relative weight) per grouping, and ``top_atoms``.
+
+    Raises:
+        ValueError: If ``frequency_thz`` lies outside the stored bands.
+    """
+    import base64
+
+    import numpy as np
+
+    edges = atom_vdos["bin_edges_thz"]
+    n_bands, n_atoms = len(edges) - 1, int(atom_vdos["n_atoms"])
+    if not edges[0] <= frequency_thz <= edges[-1]:
+        msg = f"frequency_thz must lie between {edges[0]:g} and {edges[-1]:g} THz, got {frequency_thz:g}"
+        raise ValueError(msg)
+    width = edges[1] - edges[0]
+    band = min(int(frequency_thz / width), n_bands - 1)
+    raw = base64.b64decode(atom_vdos["relative_weights"])
+    relative = np.frombuffer(raw, dtype=np.float16).reshape(n_bands, n_atoms)[band].astype(float)
+
+    groups = atom_vdos.get("groups") or {}
+    labels_of: list[list[str]] = [[] for _ in range(n_atoms)]
+    element_of = [""] * n_atoms
+    group_shares: dict[str, dict[str, float]] = {}
+    group_means: dict[str, dict[str, float]] = {}
+    for grouping, labels in groups.items():
+        group_shares[grouping], group_means[grouping] = {}, {}
+        for label, indices in labels.items():
+            if not indices:
+                continue
+            values = relative[indices]
+            group_shares[grouping][label] = float(values.sum() / n_atoms)
+            group_means[grouping][label] = float(values.mean())
+            for i in indices:
+                if grouping == "element":
+                    element_of[i] = label
+                else:
+                    labels_of[i].append(label)
+
+    order = np.argsort(relative)[::-1][:top]
+    return {
+        "frequency_thz": frequency_thz,
+        "band_thz": [edges[band], edges[band + 1]],
+        "band_cm1": [edges[band] * THZ_TO_CM1, edges[band + 1] * THZ_TO_CM1],
+        "band_weight": atom_vdos["band_weight"][band],
+        "relative_weight": [round(float(v), 3) for v in relative],
+        "group_shares": group_shares,
+        "group_means": group_means,
+        "top_atoms": [
+            {
+                "index": int(i),
+                "element": element_of[i],
+                "labels": labels_of[i],
+                "relative_weight": round(float(relative[i]), 3),
+            }
+            for i in order
+        ],
+    }

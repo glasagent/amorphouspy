@@ -578,6 +578,12 @@ def _add_vdos_context(context: dict, result_data: dict) -> None:
     vdos_plots = prepare_vdos_plots(vdos_data, debye)
     context["vdos_summary"] = vdos_plots.pop("summary")
     context["vdos_plots"] = vdos_plots
+    if vdos_data.get("atom_vdos"):
+        context["vdos_atoms"] = True
+        if not context.get("structure_xyz"):
+            from amorphouspy_api.visualization.structure import _atoms_to_xyz_string
+
+            context["vdos_structure_xyz"] = _atoms_to_xyz_string(mq.get("final_structure"))
 
 
 def _extract_atomic_numbers(final_structure: dict[str, Any] | str | None) -> list[int] | None:

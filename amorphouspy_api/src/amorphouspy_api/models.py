@@ -337,6 +337,14 @@ class VdosAnalysis(BaseModel):
         default=1.0, gt=0, description="High-frequency dielectric constant ε∞ of the infrared response"
     )
     seed: int = Field(default=12345, ge=0, description="Random seed for the initial velocities")
+    atom_bin_thz: float | None = Field(
+        default=0.5,
+        gt=0,
+        description=(
+            "Width in THz of the frequency bands in which every atom's share of the VDOS is stored, for the "
+            "per-atom view of the results page; at least 1/block_ps. None skips it."
+        ),
+    )
 
     @model_validator(mode="after")
     def validate_blocks(self) -> "VdosAnalysis":
@@ -344,6 +352,9 @@ class VdosAnalysis(BaseModel):
         n_blocks = self.production_ps / self.block_ps
         if abs(n_blocks - round(n_blocks)) > 1e-9 or round(n_blocks) < 1:
             msg = f"production_ps ({self.production_ps}) must be a positive multiple of block_ps ({self.block_ps})"
+            raise ValueError(msg)
+        if self.atom_bin_thz is not None and self.atom_bin_thz < (1 - 1e-9) / self.block_ps:
+            msg = f"atom_bin_thz ({self.atom_bin_thz}) must be at least the resolution 1/block_ps ({1 / self.block_ps})"
             raise ValueError(msg)
         low, high = self.boson_peak_range_thz
         if not 0 <= low < high:
