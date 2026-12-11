@@ -38,7 +38,7 @@ def test_generate_potential_mace_config():
     species = potential["Species"].iloc[0]
     # lammpsparser places the potential's units line before read_data (atom_modify map is not allowed after it)
     assert any(line.startswith("units metal\natom_modify map yes") for line in config)
-    assert "pair_style symmetrix/mace/foundation/float32\n" in config
+    assert "pair_style symmetrix/mace/foundation/float32-mixed\n" in config
     name = f"mace-mp-0b3-medium-{'-'.join(sorted(species))}.json"
     assert f'pair_coeff * * "{name}" {" ".join(species)}\n' in config
 
@@ -46,14 +46,14 @@ def test_generate_potential_mace_config():
 @pytest.mark.parametrize(
     ("precision", "md_style", "minimize_style"),
     [
-        ("auto", "symmetrix/mace/foundation/float32", "symmetrix/mace/foundation"),
+        ("auto", "symmetrix/mace/foundation/float32-mixed", "symmetrix/mace/foundation"),
         ("float32", "symmetrix/mace/foundation/float32", "symmetrix/mace/foundation/float32"),
         ("float64", "symmetrix/mace/foundation", "symmetrix/mace/foundation"),
         ("float32-mixed", "symmetrix/mace/foundation/float32-mixed", "symmetrix/mace/foundation/float32-mixed"),
     ],
 )
 def test_mace_precision_per_calc_mode(precision, md_style, minimize_style):
-    """Auto precision runs MD in float32 and minimization/static runs in float64; explicit ones are kept."""
+    """Auto precision runs MD in float32-mixed and minimization/static runs in float64; explicit ones are kept."""
     potential = generate_mace_potential(_nas_atoms_dict(), precision=precision)
     assert f"pair_style {md_style}\n" in for_calc_mode(potential, "md")["Config"].iloc[0]
     for mode in ("minimize", "static"):
