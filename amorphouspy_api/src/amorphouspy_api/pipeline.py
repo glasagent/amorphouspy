@@ -306,12 +306,52 @@ def _vdos_infrared_summary(infrared: dict[str, Any]) -> dict[str, Any]:
     return summary
 
 
+# Bands carrying less than this share of the VDOS are trimmed from the top of the per-atom bands.
+_ATOM_VDOS_MIN_BAND_WEIGHT = 1e-5
+
+
+def _compact_atom_vdos(atom_vdos: dict[str, Any], groups: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
+    """Encode the per-atom band weights of ``vdos_simulation`` compactly for storage.
+
+    Each band is stored as every atom's weight relative to the average atom of that band (1 = average), as float16 in
+    base64, band-major so that one band is a contiguous slice. Bands above the last one carrying at least
+    ``_ATOM_VDOS_MIN_BAND_WEIGHT`` of the VDOS (beyond the spectrum) are dropped. The atom groups are kept as index lists
+    so that a band can be summarised per element, oxygen species and Qⁿ species.
+    """
+    import base64
+
+    import numpy as np
+
+    weights = np.asarray(atom_vdos["weights"], dtype=float)
+    band_weight = weights.sum(axis=0)
+    kept = np.flatnonzero(band_weight >= _ATOM_VDOS_MIN_BAND_WEIGHT)
+    if kept.size == 0:
+        return None
+    n_bands = int(kept[-1]) + 1
+    n_atoms = weights.shape[0]
+    band_weight = band_weight[:n_bands]
+    mean = np.where(band_weight > 0, band_weight / n_atoms, 1.0)
+    relative = (weights[:, :n_bands] / mean).T.astype(np.float16)
+    return {
+        "bin_edges_thz": _json_floats(np.asarray(atom_vdos["bin_edges_thz"])[: n_bands + 1]),
+        "band_weight": _json_floats(band_weight),
+        "n_atoms": n_atoms,
+        "encoding": "float16-base64-band-major",
+        "relative_weights": base64.b64encode(np.ascontiguousarray(relative).tobytes()).decode("ascii"),
+        "groups": {
+            grouping: {label: [int(i) for i in indices] for label, indices in labels.items()}
+            for grouping, labels in groups.items()
+        },
+    }
+
+
 def _compact_vdos_result(raw: dict[str, Any], config: VdosAnalysis) -> dict[str, Any]:
     """Reduce the output of ``vdos_simulation`` to JSON-safe data and add derived quantities.
 
     Keeps the Hann-windowed VDOS (mean and block standard error, total and per group), the total and per-element
-    VACF and the run diagnostics. Drops the per-atom group indices, the per-frame thermo output and the final
-    structure. Adds the reduced VDOS g(nu)/nu^2 with its boson peak and the harmonic vibrational thermodynamics, both from
+    VACF and the run diagnostics, and the per-atom band weights compacted by :func:`_compact_atom_vdos`. Drops the
+    per-frame thermo output and the final structure; the atom groups are kept only as counts and, with the per-atom
+    bands, as index lists. Adds the reduced VDOS g(nu)/nu^2 with its boson peak and the harmonic vibrational thermodynamics, both from
     the windowed total VDOS (normalised to 1). Either is ``None`` (with a log message) if its post-processing fails, so
     the MD result is never lost to it.
     """
@@ -365,6 +405,7 @@ def _compact_vdos_result(raw: dict[str, Any], config: VdosAnalysis) -> dict[str,
         "reduced": reduced,
         "thermodynamics": thermodynamics,
         "infrared": _vdos_infrared_summary(raw["infrared"]) if raw.get("infrared") else None,
+        "atom_vdos": _compact_atom_vdos(raw["atom_vdos"], raw["groups"]) if raw.get("atom_vdos") else None,
         "nve_drift": {key: _json_floats(value) for key, value in drift.items()},
         "n_blocks": int(raw["n_blocks"]),
         "n_frames": int(raw["n_frames"]),
@@ -418,6 +459,7 @@ def _run_vdos(submission: JobSubmission, config: VdosAnalysis, result: dict) -> 
         seed=config.seed,
         infrared=infrared,
         eps_inf=config.eps_inf,
+        atom_bin_thz=config.atom_bin_thz,
     )
     return _compact_vdos_result(raw, config)
 

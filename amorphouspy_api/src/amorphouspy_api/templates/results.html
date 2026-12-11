@@ -424,6 +424,28 @@
                         </div>
                     </div>
 
+                    {% if vdos_atoms %}
+                    <div class="section-title" style="font-size: 1em; margin-top: 20px;">Atoms vibrating at a
+                        frequency</div>
+                    <div style="display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start;">
+                        <div style="flex: 1 1 500px; min-width: 0;">
+                            <div id="vdos-atoms-viewer">
+                                <div class="vdos-atoms-placeholder">Click on the VDOS plot above to select a
+                                    frequency.</div>
+                            </div>
+                        </div>
+                        <div id="vdos-atoms-info" style="flex: 0 1 340px; min-width: 260px; font-size: 0.95em;">
+                            Click on the VDOS plot to see which atoms vibrate in that frequency band.
+                        </div>
+                    </div>
+                    <p style="font-size: 0.9em; color: #666; margin-top: 10px;">
+                        Each atom's share of the VDOS in the selected band, relative to the average atom: larger
+                        spheres (element colours) vibrate more than average at that frequency, small grey dots less.
+                        From the velocity spectra of the same NVE blocks; it shows <em>where</em> the motion sits, not
+                        individual normal modes.
+                    </p>
+                    {% endif %}
+
                     <div style="display: flex; gap: 20px; flex-wrap: wrap; margin-top: 20px;">
                         {% if vdos_plots.reduced %}
                         <div style="flex: 1 1 420px; min-width: 0;">
@@ -560,6 +582,10 @@
         Plotly.newPlot('vdos-ir-div', vdosIR.data, vdosIR.layout, vdosPlotOpts);
         {% endif %}
     </script>
+    {% if vdos_atoms %}
+    <script>const vdosStructureData = {{ (vdos_structure_xyz or "") | tojson }};</script>
+    <script src="/static/js/vdos.js"></script>
+    {% endif %}
     {% endif %}
 
     <script>

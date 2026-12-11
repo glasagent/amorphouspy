@@ -3,14 +3,34 @@
 from __future__ import annotations
 
 import json
+import uuid
+from datetime import UTC, datetime
 from unittest.mock import patch
 
 import numpy as np
 import pytest
+from amorphouspy_api.app import app
+from amorphouspy_api.database import Job, get_job_store
 from amorphouspy_api.models import JobSubmission, VdosAnalysis, serialize_atoms
-from amorphouspy_api.pipeline import _compact_vdos_result, _run_vdos
-from amorphouspy_api.visualization.vdos import compute_debye, prepare_vdos_plots
+from amorphouspy_api.pipeline import _compact_atom_vdos, _compact_vdos_result, _run_vdos
+from amorphouspy_api.visualization.vdos import atom_band_view, compute_debye, prepare_vdos_plots
 from ase import Atoms
+from fastapi.testclient import TestClient
+
+
+def _raw_atom_vdos() -> dict:
+    """Per-atom band weights of 30 atoms (Si 0-9, O 10-29) in 1 THz bands up to 100 THz, zero above 40 THz.
+
+    Band 13 is carried by Si 0 alone; band 30 is spread over all oxygens, twice as much on O 10.
+    """
+    weights = np.zeros((30, 100))
+    weights[:, :40] = 1.0 / (30 * 40)
+    weights[:, 13] = 0.0
+    weights[0, 13] = 1.0 / 40
+    weights[:, 30] = 0.0
+    weights[10:30, 30] = 1.0 / (40 * 21)
+    weights[10, 30] *= 2
+    return {"bin_edges_thz": np.arange(101, dtype=float), "weights": weights}
 
 
 def _raw_vdos(n_blocks: int = 2, *, infrared: bool = True) -> dict:
@@ -36,6 +56,7 @@ def _raw_vdos(n_blocks: int = 2, *, infrared: bool = True) -> dict:
         "lag_ps": np.linspace(0, 1, 11),
         "vacf": {"total": np.linspace(1, 0, 11), "element": {"Si": np.linspace(1, 0, 11)}},
         "groups": {"element": {"Si": np.arange(10), "O": np.arange(10, 30)}, "oxygen": {"O_BO": np.arange(10, 30)}},
+        "atom_vdos": _raw_atom_vdos(),
         "nve_drift": {
             "energy_drift_mev_per_atom_ps": 1e-4,
             "temperature_mean_k": 299.0,
@@ -185,3 +206,90 @@ class TestPrepareVdosPlots:
         assert 300 < debye["debye_temperature_k"] < 700
         assert compute_debye(serialize_atoms(silica), {}) is None
         assert compute_debye(None, {"B": 37.0, "G": 31.0}) is None
+
+
+class TestAtomVdos:
+    """Per-atom band weights: compact storage, band lookup and the endpoint."""
+
+    @staticmethod
+    def _stored() -> dict:
+        groups = {"element": {"Si": np.arange(10), "O": np.arange(10, 30)}, "oxygen": {"O_BO": np.arange(10, 30)}}
+        return json.loads(json.dumps(_compact_atom_vdos(_raw_atom_vdos(), groups)))
+
+    def test_compaction_trims_empty_bands_and_round_trips(self) -> None:
+        """Bands beyond the spectrum are dropped; the relative weights decode to 1 for the average atom."""
+        stored = self._stored()
+        assert stored["bin_edges_thz"][-1] == 40.0
+        assert len(stored["band_weight"]) == 40
+        assert sum(stored["band_weight"]) == pytest.approx(1.0)
+        view = atom_band_view(stored, 5.2)
+        assert view["band_thz"] == [5.0, 6.0]
+        assert view["relative_weight"] == [1.0] * 30
+
+    def test_band_view_localised_mode(self) -> None:
+        """A band carried by one atom gives it all the weight, its group all the share."""
+        view = atom_band_view(self._stored(), 13.5, top=2)
+        assert view["relative_weight"][0] == pytest.approx(30.0)
+        assert view["group_shares"]["element"] == pytest.approx({"Si": 1.0, "O": 0.0})
+        assert view["top_atoms"][0] == {"index": 0, "element": "Si", "labels": [], "relative_weight": 30.0}
+
+    def test_band_view_groups_and_labels(self) -> None:
+        """Shares add up per grouping; the strongest oxygen carries its oxygen-species label."""
+        view = atom_band_view(self._stored(), 30.0)
+        assert sum(view["group_shares"]["element"].values()) == pytest.approx(1.0, rel=1e-3)
+        assert view["group_shares"]["oxygen"]["O_BO"] == pytest.approx(1.0, rel=1e-3)
+        assert view["group_means"]["element"]["Si"] == 0.0
+        top = view["top_atoms"][0]
+        assert (top["index"], top["element"], top["labels"]) == (10, "O", ["O_BO"])
+        assert top["relative_weight"] == pytest.approx(2 * 30 / 21, rel=1e-3)
+
+    def test_band_view_outside_bands_raises(self) -> None:
+        """Frequencies beyond the stored bands are rejected."""
+        with pytest.raises(ValueError, match="between 0 and 40"):
+            atom_band_view(self._stored(), 41.0)
+
+    def test_disabled_without_atom_bin(self, config: VdosAnalysis) -> None:
+        """Without per-atom bands from the simulation the stored result has none."""
+        raw = _raw_vdos()
+        raw["atom_vdos"] = None
+        assert _compact_vdos_result(raw, config)["atom_vdos"] is None
+
+    def test_atom_bin_below_resolution_rejected(self) -> None:
+        """A band narrower than the resolution 1/block_ps is rejected at submission."""
+        with pytest.raises(ValueError, match="atom_bin_thz"):
+            VdosAnalysis(block_ps=1.0, production_ps=10.0, atom_bin_thz=0.5)
+
+    def test_endpoint_and_results_stripping(self, config: VdosAnalysis) -> None:
+        """The per-atom data is served one band at a time and replaced by its URL in the results."""
+        job_id = f"j-vdos-atoms-{uuid.uuid4().hex[:8]}"
+        vdos = json.loads(json.dumps(_compact_vdos_result(_raw_vdos(), config)))
+        get_job_store().create_job(
+            Job(
+                job_id=job_id,
+                request_hash=f"vdosatoms{job_id}",
+                composition="SiO2 100",
+                potential="pmmcs",
+                status="completed",
+                request_data={"composition": {"SiO2": 100}, "potential": "pmmcs", "analyses": [{"type": "vdos"}]},
+                progress={"vdos": "completed"},
+                result_data={"vdos": vdos},
+                completed_at=datetime.now(UTC),
+            )
+        )
+        client = TestClient(app)
+
+        resp = client.get(f"/jobs/{job_id}/vdos/atoms", params={"frequency_thz": 13.2, "top": 1})
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert body["band_thz"] == [13.0, 14.0]
+        assert len(body["relative_weight"]) == 30
+        assert body["top_atoms"][0]["index"] == 0
+
+        assert client.get(f"/jobs/{job_id}/vdos/atoms", params={"frequency_thz": 99.0}).status_code == 422
+        assert client.get("/jobs/no-such-job/vdos/atoms", params={"frequency_thz": 1.0}).status_code == 404
+
+        for url, key in ((f"/jobs/{job_id}/results", "analyses"), (f"/jobs/{job_id}/results/vdos", None)):
+            data = client.get(url).json()
+            stored = data[key]["vdos"] if key else data["vdos"]
+            assert stored["atom_vdos"] == {"url": f"/jobs/{job_id}/vdos/atoms?frequency_thz={{frequency_thz}}"}
+            assert "frequencies_thz" in stored
