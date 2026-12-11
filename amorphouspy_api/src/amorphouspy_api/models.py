@@ -535,6 +535,24 @@ class MeltQuenchParams(BaseModel):
         le=2**32 - 1,
         description="Random seed for initial structure generation",
     )
+    quench_mode: Literal["linear", "qsq"] = Field(
+        default="linear",
+        description=(
+            "Cooling scheme of the melt-quench. 'linear' (default) ramps the temperature linearly. "
+            "'qsq' uses quasi-slow quenching (Urata, J. Chem. Phys. 151, 224502 (2019)): every 1 K it runs NVT-MD "
+            "followed by an energy minimisation with box relaxation, which gives more stable, denser glasses at the "
+            "same MD cooling rate at roughly twice the cost of the cooling stage."
+        ),
+    )
+    qsq_temperature_start: float | None = Field(
+        default=None,
+        gt=0,
+        description=(
+            "With quench_mode='qsq': temperature in K at which QSQ starts; above it the protocol cools linearly. "
+            "None applies QSQ from the melt temperature. Choose it moderately above the expected fictive "
+            "temperature to save cost."
+        ),
+    )
 
 
 # ---------------------------------------------------------------------------

@@ -72,7 +72,11 @@ def _generate_structure(submission: JobSubmission, config: BaseModel, result: di
 
 def _run_melt_quench(submission: JobSubmission, config: BaseModel, result: dict) -> dict:
     """Run the LAMMPS melt-quench simulation."""
+    from amorphouspy.fabrication.qsq import QSQSettings
     from amorphouspy.pipelines.meltquench import run_melt_quench
+
+    sim = submission.simulation
+    qsq = QSQSettings(temperature_start=sim.qsq_temperature_start) if sim.quench_mode == "qsq" else None
 
     mq_result = run_melt_quench(
         structure=result["structure_generation"]["structure"],
@@ -88,6 +92,7 @@ def _run_melt_quench(submission: JobSubmission, config: BaseModel, result: dict)
         server_kwargs=get_lammps_server_kwargs(
             submission.potential, submission.simulation.n_atoms, submission.simulation.cores
         ),
+        qsq=qsq,
     )
     mq_result["composition"] = submission.composition.root
     return mq_result

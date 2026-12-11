@@ -1686,3 +1686,16 @@ def test_get_trajectory_no_history() -> None:
 
     resp = client.get("/jobs/j-traj-empty/trajectory")
     assert resp.status_code == 404
+
+
+def test_job_hash_quench_mode():
+    """QSQ changes the hash, while the default linear quench keeps the cache key it had before the field existed."""
+    from amorphouspy_api.models import JobSubmission, MeltQuenchParams
+    from amorphouspy_api.routers.jobs_helpers import _job_hash
+
+    linear = JobSubmission(composition=Composition({"SiO2": 100}))
+    qsq = JobSubmission(composition=Composition({"SiO2": 100}), simulation=MeltQuenchParams(quench_mode="qsq"))
+
+    # Hash of this submission before quench_mode was introduced.
+    assert _job_hash(linear, linear.composition.canonical) == "36b425bdb259f482"
+    assert _job_hash(qsq, qsq.composition.canonical) != _job_hash(linear, linear.composition.canonical)

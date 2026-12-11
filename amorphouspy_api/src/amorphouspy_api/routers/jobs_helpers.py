@@ -44,6 +44,11 @@ def _job_hash(submission: JobSubmission, normalized_comp: str) -> str:
     # result, so it is excluded to keep the cache key stable across core counts.
     simulation_dump = submission.simulation.model_dump()
     simulation_dump.pop("cores", None)
+    # Quench settings added later are only part of the key when they differ from
+    # the defaults, so requests from before they existed keep their cache key.
+    if simulation_dump.get("quench_mode") == "linear":
+        simulation_dump.pop("quench_mode")
+        simulation_dump.pop("qsq_temperature_start", None)
     payload = json.dumps(
         {
             "composition": normalized_comp,

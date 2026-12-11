@@ -187,6 +187,34 @@ The cooling rate is a critical parameter in MD glass simulations:
 
 ---
 
+## Quasi-Slow Quenching (QSQ)
+
+QSQ (Urata, *J. Chem. Phys.* **151**, 224502 (2019)) gives more stable glasses at the same MD cooling rate. It replaces the linear cooling ramp of any protocol by a staircase. One cycle per temperature step (1 K by default) runs:
+
+1. NVT-MD at the cycle temperature (Nosé–Hoover);
+2. a conjugate-gradient energy minimisation with isotropic `fix box/relax` at 0.1 MPa (velocities are kept).
+
+The minimisation relaxes the box against the virial pressure only, so the following NVT-MD runs under a compressive stress that grows with temperature. This stress biases the system towards deeper minima of the energy landscape. In the paper, at the same cooling rate, the potential energy matched NPT quenches 3–10× slower, the density matched quenches up to $10^4$× slower, and $T_g$ dropped by about 290 K on average over 13 oxide glasses. The Si, B and P network was essentially unchanged, but Al coordination rose (more 5-fold Al) in Al-rich glasses.
+
+```python
+from amorphouspy import QSQSettings, melt_quench_simulation
+
+result = melt_quench_simulation(
+    structure, potential, cooling_rate=1e12, thermostat="nose_hoover",
+    qsq=QSQSettings(temperature_start=2500.0),
+)
+```
+
+- **Cooling rate:** the MD steps per cycle are chosen so that the MD-only cooling rate equals `cooling_rate` (1000 steps per 1 K cycle at $10^{12}$ K/s and 1 fs). The minimisations come on top and roughly double the cost of the cooling stage; `max_iterations` caps each minimisation.
+- **Start temperature:** QSQ only matters around and below the fictive temperature. With `temperature_start` the range above it is cooled by the protocol's normal ramp; `None` applies QSQ from the melt temperature.
+- **Thermostat:** QSQ cycles always use Nosé–Hoover NVT; the paper found NPT cycles ineffective.
+- **Fictive temperature:** the thermo output of a QSQ stage interleaves MD and minimiser rows, so a fit to the cooling curve is not meaningful. Determine $T_g$ by reheating, as in the paper.
+- **API:** set `simulation.quench_mode = "qsq"` and optionally `simulation.qsq_temperature_start`.
+
+The whole cycle loop runs in a single LAMMPS call (`variable loop` / `jump SELF`), so there is no per-cycle startup overhead.
+
+---
+
 ## Tips
 
 - **System size**: 3000–10,000 atoms is adequate for most structural properties. Use larger systems (~100,000 atoms) for ring statistics and long-range correlations.
