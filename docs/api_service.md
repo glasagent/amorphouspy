@@ -11,7 +11,8 @@ The `amorphouspy-api` is a FastAPI-based service that provides a Model Context P
 | `SLURM_PARTITION` | SLURM partition name (slurm only) | - |
 | `SLURM_RUN_TIME_MAX` | Max run time per job in seconds (slurm only) | - |
 | `SLURM_MEMORY_MAX` | Max memory per job in GB (slurm only) | - |
-| `AMORPHOUSPY_PROJECTS` | Directory for project/cache files | `./projects` |
+| `AMORPHOUSPY_PROJECTS` | Directory for project/cache files and the `tasks.db` job database. Keep it on a local filesystem: the database uses SQLite's write-ahead log (WAL), which does not work over NFS. | `./projects` |
+| `RECONCILE_INTERVAL` | Seconds between passes of the background reconciler, which ingests finished results from the executor cache into the job database. Job status endpoints are read-only, so statuses lag by at most this interval. `0` disables the reconciler. | `30` |
 | `API_BASE_URL` | Public base URL used in visualization and result links returned by the API. Must be set for URLs to be absolute. | (empty) |
 | `API_TOKEN` | Bearer token for API authentication. If not set, the API runs without authentication (a warning is logged). When set, requests must include `Authorization: Bearer <token>`. | - |
 

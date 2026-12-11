@@ -72,6 +72,7 @@ The user never specifies intermediate steps. If they request `elastic`, the serv
 
 - Job-level status is `completed` even if some analyses failed. Only core pipeline failure (melt-quench crash) results in job status `failed`.
 - Individual analysis failures appear in the `errors` dict on the job status and are omitted from results.
+- Read endpoints (`GET /jobs/{id}`, `/jobs/{id}/visualize`, `/jobs:search`) never write. A single background reconciler (one per database, chosen via a lock file next to `tasks.db`) refreshes `running` jobs from the executorlib cache every `RECONCILE_INTERVAL` seconds and is the only component that ingests results. Its writes are a compare-and-swap on `status == "running"`, so a job cancelled meanwhile is not overwritten, and rows are only rewritten when a step's progress changes. Statuses are therefore correct but may lag by up to one interval.
 - The `missing` field on the `/glasses` endpoint tells the LLM what hasn't been computed yet.
 
 ## Google Custom Method Convention

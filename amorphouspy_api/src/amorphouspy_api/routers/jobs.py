@@ -63,7 +63,6 @@ from amorphouspy_api.routers.jobs_helpers import (
     _submit_to_executor,
     _update_from_resolved,
     build_visualization_context,
-    refresh_job_from_cache,
 )
 
 logger = logging.getLogger(__name__)
@@ -420,18 +419,15 @@ def search_jobs(body: JobSearchRequest) -> JobSearchResponse:
 
 @router.get("/{job_id}", response_model=JobStatusResponse)
 def get_job_status(job_id: str) -> JobStatusResponse:
-    """Poll job status with per-step progress."""
+    """Poll job status with per-step progress.
+
+    Pure read: running jobs are refreshed from the executor cache by the
+    background reconciler, so the status may lag by up to ``RECONCILE_INTERVAL``.
+    """
     store = get_job_store()
     job = store.get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
-
-    # If still running, try to refresh from executor cache
-    if job.status == "running":
-        refresh_job_from_cache(job)
-        job = store.get_job(job_id)
-        if not job:
-            raise HTTPException(status_code=404, detail="Job not found")
 
     return JobStatusResponse(
         id=job.job_id,
@@ -638,11 +634,6 @@ def visualize_job(job_id: str) -> HTMLResponse:
 
     store = get_job_store()
     job = store.get_job(job_id)
-
-    # Refresh running jobs so we pick up newly-completed steps
-    if job and job.status == "running":
-        refresh_job_from_cache(job)
-        job = store.get_job(job_id)
 
     if not job:
         return _render_error_html(job_id, "Job Not Found", "No job exists with this ID.", 404)

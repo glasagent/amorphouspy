@@ -276,8 +276,14 @@ def _update_from_resolved(
     resolved: dict,
     submission: JobSubmission | None = None,
     request_hash: str | None = None,
+    *,
+    expected_status: str | None = None,
 ) -> None:
-    """Persist pipeline outcome into the job store."""
+    """Persist pipeline outcome into the job store.
+
+    *expected_status* is forwarded to :meth:`JobStore.update_job` to make the
+    write a compare-and-swap on the job status.
+    """
     store = get_job_store()
     status = resolved["status"]
 
@@ -306,6 +312,7 @@ def _update_from_resolved(
             result_data=result,
             elemental_vector=evec,
             completed_at=datetime.now(UTC),
+            expected_status=expected_status,
         )
     elif status == "failed":
         progress, errors = _attribute_failure(job_id, request_hash, all_steps, resolved.get("error", "unknown error"))
@@ -314,11 +321,12 @@ def _update_from_resolved(
             status="failed",
             progress=progress,
             errors=errors,
+            expected_status=expected_status,
         )
     else:
         progress = dict.fromkeys(all_steps, "pending")
         progress["structure_generation"] = "running"
-        store.update_job(job_id, status="running", progress=progress)
+        store.update_job(job_id, status="running", progress=progress, expected_status=expected_status)
 
 
 def _probe_single_step(
@@ -408,8 +416,12 @@ def _parse_submission(job: Job) -> JobSubmission | None:
 def refresh_job_from_cache(job: Job) -> None:
     """Re-check executor cache for a running job and update DB if resolved.
 
-    Checks the merged result first (fast path).  If that is not ready yet,
-    probes each step's individual cache key for granular progress.
+    Called by the background reconciler only (see
+    :mod:`amorphouspy_api.reconciler`); API read endpoints never write.
+    Checks the merged result first (fast path). If that is not ready yet,
+    probes each step's individual cache key for granular progress and only
+    writes when the progress changed. All writes are a compare-and-swap on
+    ``status == "running"``, so a job cancelled in the meantime is untouched.
     """
     cache_dir = str(MELTQUENCH_PROJECT_DIR)
     cache_key = job.request_hash
@@ -423,7 +435,7 @@ def refresh_job_from_cache(job: Job) -> None:
         resolved = _resolve_future(future, job.job_id)
         if resolved["status"] in ("completed", "failed"):
             submission = _parse_submission(job)
-            _update_from_resolved(job.job_id, resolved, submission, job.request_hash)
+            _update_from_resolved(job.job_id, resolved, submission, job.request_hash, expected_status="running")
             return
     except FileNotFoundError:
         pass
@@ -432,7 +444,7 @@ def refresh_job_from_cache(job: Job) -> None:
         logger.exception("Job %s failed (cached error)", job.job_id)
         submission = _parse_submission(job)
         resolved = {"status": "failed", "error": str(exc)}
-        _update_from_resolved(job.job_id, resolved, submission, job.request_hash)
+        _update_from_resolved(job.job_id, resolved, submission, job.request_hash, expected_status="running")
         return
 
     # Slow path — probe per-step cache keys
@@ -444,6 +456,9 @@ def refresh_job_from_cache(job: Job) -> None:
     progress, partial_results, has_failure, errors = _probe_step_caches(
         job.job_id, job.request_hash, all_steps, job.result_data
     )
+    # Nothing new: skip rewriting the (potentially very large) result_data.
+    if not has_failure and progress == (job.progress or {}):
+        return
 
     store = get_job_store()
     trajectory_storage_mode = _resolve_melt_quench_trajectory_storage_mode(submission)
@@ -456,7 +471,7 @@ def refresh_job_from_cache(job: Job) -> None:
             updates["errors"] = errors
     else:
         updates["status"] = "running"
-    store.update_job(job.job_id, trajectory_storage_mode=trajectory_storage_mode, **updates)
+    store.update_job(job.job_id, trajectory_storage_mode=trajectory_storage_mode, expected_status="running", **updates)
 
 
 def _resolve_melt_quench_trajectory_storage_mode(
