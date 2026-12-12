@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import itertools
+from unittest.mock import MagicMock, patch
 
 import pytest
 from amorphouspy.atoms.shared import _logspace, downsample_log
+from amorphouspy.pipelines.viscosity import _run_single_viscosity
 
 # ---------------------------------------------------------------------------
 # _logspace
@@ -92,3 +94,30 @@ class TestDownsampleLog:
         result = downsample_log(arr, max_points=50)
         for v in result:
             assert v in arr
+
+
+def test_single_viscosity_melts_with_melt_timestep() -> None:
+    """The melt-quench uses ``melt_timestep`` and the production run ``timestep``."""
+    base = {"structure_generation": {"structure": object(), "potential": object()}}
+    mq = MagicMock(return_value={"structure": object()})
+    visc = MagicMock(return_value={})
+    with (
+        patch("amorphouspy.pipelines.viscosity.melt_quench_simulation", mq),
+        patch("amorphouspy.pipelines.viscosity.viscosity_simulation", visc),
+        patch("amorphouspy.pipelines.viscosity.get_viscosity", return_value={"viscosity": 1.0, "max_lag": 1.0}),
+    ):
+        _run_single_viscosity(
+            base_result=base,
+            temp_high=None,
+            temp_low=1500.0,
+            cooling_rate=1e13,
+            timestep=0.5,
+            n_timesteps=10,
+            n_dump=None,
+            n_print_thermo=None,
+            max_lag=None,
+            server_kwargs={},
+            melt_timestep=0.5,
+        )
+    assert mq.call_args.kwargs["timestep"] == 0.5
+    assert visc.call_args.kwargs["timestep"] == 0.5
