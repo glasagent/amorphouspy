@@ -48,9 +48,6 @@ def _build_vdos_plot(vdos_data: dict[str, Any]) -> dict:
     x = vdos_data["frequencies_thz"]
     vdos = vdos_data["vdos"]
     sem = vdos_data.get("vdos_sem") or {}
-    # The frequency unit switch of the page rewrites "%{x...} THz" in this template.
-    hover = "%{x:.2f} THz<br>g = %{y:.4g} THz⁻¹"
-
     traces: list[dict] = [
         *_band(x, vdos["total"], sem.get("total"), "rgba(0,0,0,0.25)", "Total"),
         {
@@ -60,7 +57,8 @@ def _build_vdos_plot(vdos_data: dict[str, Any]) -> dict:
             "mode": "lines",
             "name": "Total",
             "line": {"color": "black", "width": 2},
-            "hovertemplate": hover,
+            # The page draws its own tooltip (shares sorted by size) from the hover events.
+            "hoverinfo": "none",
         },
     ]
     groups = ["total"] * len(traces)
@@ -78,7 +76,7 @@ def _build_vdos_plot(vdos_data: dict[str, Any]) -> dict:
                     "mode": "lines",
                     "name": label,
                     "line": {"color": color, "width": 1.5},
-                    "hovertemplate": hover,
+                    "hoverinfo": "none",
                     "legendgroup": label,
                     "visible": grouping == "element",
                 }
@@ -94,10 +92,19 @@ def _build_vdos_plot(vdos_data: dict[str, Any]) -> dict:
     ]
     layout: dict[str, Any] = {
         "title": "Vibrational Density of States",
-        "xaxis": {"title": "Frequency (THz)", "range": [0, _spectrum_end(x, vdos["total"])]},
+        "xaxis": {
+            "title": "Frequency (THz)",
+            "range": [0, _spectrum_end(x, vdos["total"])],
+            "showspikes": True,
+            "spikemode": "across",
+            "spikesnap": "data",
+            "spikedash": "dot",
+            "spikethickness": 1,
+            "spikecolor": "#888",
+        },
         "yaxis": {"title": "g(&#957;) (THz⁻¹)", "rangemode": "tozero"},
         "template": "plotly_white",
-        "hovermode": "x unified",
+        "hovermode": "x",
         "legend": {"x": 1.02, "y": 1},
     }
     if len(buttons) > 1:

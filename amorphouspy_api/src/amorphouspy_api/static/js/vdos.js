@@ -49,7 +49,6 @@
         if (!gd._thz) {
             gd._thz = {
                 x: gd.data.map(function (t) { return t.x ? t.x.slice() : null; }),
-                hover: gd.data.map(function (t) { return t.hovertemplate || null; }),
                 names: gd.data.map(function (t) { return t.name || null; }),
                 shapes: JSON.parse(JSON.stringify(gd.layout.shapes || [])),
                 range: gd.layout.xaxis.range ? gd.layout.xaxis.range.slice() : null,
@@ -65,7 +64,6 @@
         var data = gd.data.map(function (t, i) {
             var trace = Object.assign({}, t);
             if (o.x[i]) trace.x = o.x[i].map(def.from);
-            if (o.hover[i]) trace.hovertemplate = o.hover[i].replace(/%\{x[^}]*\} THz/, '%{x:' + def.fmt + '} ' + def.label);
             if (o.names[i]) {
                 trace.name = o.names[i].replace(/([\d.]+) THz/, function (_, f) { return fmtFrequency(parseFloat(f)); });
             }
@@ -284,8 +282,52 @@
             });
     }
 
+    // ---- VDOS tooltip: each visible curve's share of the total at the hovered frequency, largest first ----------------
+    function fmtDensity(g) {
+        return Math.abs(g) >= 1e-3 ? g.toFixed(4) : g.toExponential(2);
+    }
+
+    function attachTooltip(gd) {
+        var tip = document.createElement('div');
+        tip.className = 'vdos-tooltip';
+        gd.parentElement.style.position = 'relative';
+        gd.parentElement.appendChild(tip);
+        gd.on('plotly_hover', function (event) {
+            if (!event.points || !event.points.length) return;
+            var i = event.points[0].pointIndex;
+            var curves = gd.data.filter(function (t) { return t.name && t.hoverinfo === 'none' && t.visible === true; });
+            var total = gd.data.filter(function (t) { return t.name === 'Total'; })[0];
+            var g0 = total ? total.y[i] : null;
+            var rows = curves.filter(function (t) { return t !== total; }).map(function (t) {
+                return { name: t.name, color: t.line.color, g: t.y[i], share: g0 > 0 ? Math.max(t.y[i], 0) / g0 : NaN };
+            }).sort(function (a, b) { return (b.share || 0) - (a.share || 0); });
+            var html = '<div class="vdos-tooltip-head">' + fmtFrequency(TO_THZ[unit](event.points[0].x)) + '</div><table>';
+            if (g0 !== null) {
+                html += '<tr><td><span class="vdos-tooltip-swatch" style="background:black"></span>Total</td>'
+                    + '<td></td><td class="vdos-tooltip-g">' + fmtDensity(g0) + '</td></tr>';
+            }
+            rows.forEach(function (r) {
+                html += '<tr><td><span class="vdos-tooltip-swatch" style="background:' + r.color + '"></span>'
+                    + escapeHtml(r.name) + '</td><td class="vdos-tooltip-share">'
+                    + (isNaN(r.share) ? '\u2013' : (100 * r.share).toFixed(1) + '%') + '</td><td class="vdos-tooltip-g">'
+                    + fmtDensity(r.g) + '</td></tr>';
+            });
+            tip.innerHTML = html + '</table><div class="vdos-tooltip-foot">share of total \u00b7 g(\u03bd) in THz\u207b\u00b9</div>';
+            tip.style.display = 'block';
+            var box = gd.parentElement.getBoundingClientRect();
+            // Hovers triggered from code (Plotly.Fx.hover) carry no mouse event: place the tooltip mid-plot.
+            var mouse = event.event && event.event.clientX !== undefined ? event.event : null;
+            var x = mouse ? mouse.clientX - box.left : box.width / 2, y = mouse ? mouse.clientY - box.top : box.height / 2;
+            var left = x + 16 + tip.offsetWidth > box.width ? x - 16 - tip.offsetWidth : x + 16;
+            tip.style.left = Math.max(0, left) + 'px';
+            tip.style.top = Math.max(0, Math.min(y - tip.offsetHeight / 2, box.height - tip.offsetHeight)) + 'px';
+        });
+        gd.on('plotly_unhover', function () { tip.style.display = 'none'; });
+    }
+
     // ---- Wiring ---------------------------------------------------------------------------------------------------------
     var plot = document.getElementById('vdos-div');
+    if (plot && plot.on) attachTooltip(plot);
     if (plot && plot.on && document.getElementById('vdos-atoms-viewer')) {
         plot.on('plotly_click', function (event) {
             if (event.points && event.points.length) selectFrequency(TO_THZ[unit](event.points[0].x));
