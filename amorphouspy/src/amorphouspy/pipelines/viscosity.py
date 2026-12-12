@@ -171,8 +171,7 @@ def submit_viscosity_workflow(
         base_resource_dict: executorlib resource dict for lightweight tasks.
         is_slurm: Whether to set ``job_name`` in resource dicts.
         cache_key: Optional cache key prefix.
-        melt_timestep: MD timestep in fs of the melt-quench before each production
-            run; use 0.5 fs for hydrogen-containing glasses.
+        melt_timestep: MD timestep in fs of the melt-quench before each production run.
 
     Returns:
         Future resolving to ``{"viscosity": {...}}``.
