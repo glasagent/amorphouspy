@@ -81,12 +81,12 @@ class TestBuildCTEConvergencePlot:
         assert _build_cte_convergence_plot(data) is None
 
     def test_metadata_affects_title(self) -> None:
-        """Temperature from metadata appears in the plot title."""
+        """Temperature from metadata (K) appears in the plot title in degrees Celsius."""
         fig = _build_cte_convergence_plot(
             self._make_data(),
             metadata={"temperature": 300, "production_steps": 100000, "timestep": 1.0},
         )
-        assert "300" in fig["layout"]["title"]["text"]
+        assert "T = 27 \u00b0C" in fig["layout"]["title"]["text"]
 
     def test_x_axis_uses_time_when_metadata_available(self) -> None:
         """With production_steps in metadata, x-axis shows simulation time."""
@@ -125,7 +125,7 @@ class TestBuildCTESummaryPlot:
         assert _build_cte_summary_plot({"CTE_x_mean": 7e-6}) is None
 
     def test_temperature_in_title(self) -> None:
-        """Temperature appears in the title when provided."""
+        """Temperature (K) appears in the title in degrees Celsius when provided."""
         summary = {
             "CTE_x_mean": 7e-6,
             "CTE_y_mean": 7e-6,
@@ -133,7 +133,7 @@ class TestBuildCTESummaryPlot:
             "temperature": 500,
         }
         fig = _build_cte_summary_plot(summary)
-        assert "500" in fig["layout"]["title"]["text"]
+        assert "T = 227 \u00b0C" in fig["layout"]["title"]["text"]
 
 
 # ---------------------------------------------------------------------------

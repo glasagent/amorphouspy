@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from amorphouspy_api.visualization.units import to_celsius
+
 THZ_TO_CM1 = 33.35641
 _COLORS = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22"]
 _GROUPINGS = [("element", "Element"), ("oxygen", "Oxygen species"), ("qn", "Qⁿ species")]
@@ -189,7 +191,7 @@ def _build_thermodynamics_plot(thermo: dict[str, Any] | None) -> dict | None:
     """Harmonic heat capacity and entropy per atom vs temperature, with the Dulong-Petit limit."""
     if not thermo or len(thermo.get("temperatures_k") or []) < 2:
         return None
-    t = thermo["temperatures_k"]
+    t = [to_celsius(v) for v in thermo["temperatures_k"]]
     traces = [
         {
             "x": t,
@@ -221,14 +223,14 @@ def _build_thermodynamics_plot(thermo: dict[str, Any] | None) -> dict | None:
     ]
     shapes = []
     bound = thermo.get("temperature_bound_k")
-    if bound and bound > t[0]:
+    if bound and to_celsius(bound) > t[0]:
         shapes.append(
             {
                 "type": "rect",
                 "xref": "x",
                 "yref": "paper",
                 "x0": t[0],
-                "x1": bound,
+                "x1": to_celsius(bound),
                 "y0": 0,
                 "y1": 1,
                 "fillcolor": "rgba(128,128,128,0.15)",
@@ -240,7 +242,7 @@ def _build_thermodynamics_plot(thermo: dict[str, Any] | None) -> dict | None:
         "data": traces,
         "layout": {
             "title": "Harmonic Vibrational Thermodynamics",
-            "xaxis": {"title": "Temperature (K)"},
+            "xaxis": {"title": "Temperature (\u00b0C)"},
             "yaxis": {"title": "C<sub>V</sub> (k<sub>B</sub>/atom)", "rangemode": "tozero"},
             "yaxis2": {"title": "S (k<sub>B</sub>/atom)", "overlaying": "y", "side": "right", "rangemode": "tozero"},
             "template": "plotly_white",

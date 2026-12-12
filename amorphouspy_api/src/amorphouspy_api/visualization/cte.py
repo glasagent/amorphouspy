@@ -5,6 +5,8 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from amorphouspy_api.visualization.units import format_celsius, to_celsius
+
 
 def _cumulative_mean_and_uncertainty(
     values: list[float],
@@ -108,7 +110,7 @@ def _build_cte_convergence_plot(data: dict[str, Any], metadata: dict[str, Any] |
     # Build title with temperature
     title_parts = ["Linear CTE Convergence"]
     if temperature != "N/A":
-        title_parts.append(f"T = {temperature} K")
+        title_parts.append(f"T = {format_celsius(temperature)}")
     title = " \u2014 ".join(title_parts)
 
     return {
@@ -144,7 +146,7 @@ def _build_cte_summary_plot(summary: dict[str, Any]) -> dict[str, Any] | None:
     # Propagate uncertainty: s_avg = sqrt(s_x^2 + s_y^2 + s_z^2) / 3
     unc_val = (x_unc**2 + y_unc**2 + z_unc**2) ** 0.5 / 3.0
 
-    title = f"Linear CTE Summary (T = {temperature} K)" if temperature != "N/A" else "Linear CTE Summary"
+    title = f"Linear CTE Summary (T = {format_celsius(temperature)})" if temperature != "N/A" else "Linear CTE Summary"
 
     return {
         "data": [
@@ -202,7 +204,7 @@ def _build_cte_vt_plot(cte_data: dict[str, Any]) -> dict[str, Any] | None:
     return {
         "data": [
             {
-                "x": temperatures,
+                "x": [to_celsius(t) for t in temperatures],
                 "y": volumes,
                 "mode": "markers+lines",
                 "line": {"width": 2},
@@ -211,7 +213,7 @@ def _build_cte_vt_plot(cte_data: dict[str, Any]) -> dict[str, Any] | None:
         ],
         "layout": {
             "title": "Volume vs Temperature",
-            "xaxis": {"title": "Temperature (K)"},
+            "xaxis": {"title": "Temperature (\u00b0C)"},
             "yaxis": {"title": "Volume (\u00c5\u00b3)"},
             "hovermode": "closest",
         },
