@@ -64,6 +64,7 @@ from amorphouspy_api.routers.jobs_helpers import (
     _update_from_resolved,
     build_visualization_context,
 )
+from amorphouspy_api.visualization.units import format_celsius
 
 logger = logging.getLogger(__name__)
 
@@ -698,6 +699,7 @@ def visualize_job(job_id: str) -> HTMLResponse:
 
         template_dir = Path(__file__).parent.parent / "templates"
         templates = Jinja2Templates(directory=str(template_dir))
+        templates.env.filters["celsius"] = format_celsius
         html_content = templates.get_template("results.html").render(context)
 
         return HTMLResponse(content=html_content)

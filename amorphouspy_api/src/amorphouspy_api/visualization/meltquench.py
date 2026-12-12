@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from amorphouspy_api.visualization.units import to_celsius
+
 
 def build_temperature_time_plot(mq_data: dict[str, Any]) -> str | None:
     """Build a Plotly temperature-vs-time JSON dict from melt-quench data.
@@ -80,23 +82,23 @@ def build_temperature_time_plot(mq_data: dict[str, Any]) -> str | None:
         "data": [
             {
                 "x": times_ns,
-                "y": temps,
+                "y": [to_celsius(t) for t in temps],
                 "mode": "lines",
                 "line": {"width": 2.5, "color": "#667eea"},
                 "name": "Temperature",
-                "hovertemplate": "Time: %{x:.3f} ns<br>Temp: %{y:.0f} K<extra></extra>",
+                "hovertemplate": "Time: %{x:.3f} ns<br>Temp: %{y:.0f} \u00b0C<extra></extra>",
             }
         ],
         "layout": {
             "xaxis": {"title": {"text": "Time (ns)", "standoff": 10}},
-            "yaxis": {"title": {"text": "Temperature (K)", "standoff": 10}},
+            "yaxis": {"title": {"text": "Temperature (\u00b0C)", "standoff": 10}},
             "hovermode": "closest",
             "height": 400,
             "margin": {"l": 80, "r": 20, "t": 20, "b": 60},
             "annotations": [
                 {
                     "x": cooling_mid_time,
-                    "y": cooling_mid_temp,
+                    "y": to_celsius(cooling_mid_temp),
                     "text": f"Cooling: {rate_str}",
                     "showarrow": True,
                     "arrowhead": 2,
@@ -109,9 +111,9 @@ def build_temperature_time_plot(mq_data: dict[str, Any]) -> str | None:
                 {
                     "type": "line",
                     "x0": times_ns[4],
-                    "y0": t_high,
+                    "y0": to_celsius(t_high),
                     "x1": times_ns[5],
-                    "y1": t_low,
+                    "y1": to_celsius(t_low),
                     "line": {"color": "#d62728", "width": 3},
                     "layer": "above",
                 }
