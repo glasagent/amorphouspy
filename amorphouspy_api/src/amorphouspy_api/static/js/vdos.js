@@ -1,22 +1,147 @@
-// Per-atom view of the VDOS: click a frequency on the VDOS plot to show which atoms vibrate there.
-// Uses globals from the results template: taskId, structureData (may be empty) and vdosStructureData.
+// VDOS tab: frequency-unit switch for all frequency plots, and the per-atom view (click a frequency on the VDOS plot
+// to show which atoms vibrate there). Uses globals from the results template: taskId, structureData (may be empty)
+// and vdosStructureData (only with per-atom data).
 (function () {
     'use strict';
 
+    // ---- Frequency units ------------------------------------------------------------------------------------------
     var THZ_TO_CM1 = 33.35641;
-    // Spheres grow with the weight relative to the average atom of the band; below average atoms are faint dots.
-    var BUCKETS = [
-        { min: 0, max: 1, radius: 0.15, grey: true },
-        { min: 1, max: 2, radius: 0.3 },
-        { min: 2, max: 4, radius: 0.5 },
-        { min: 4, max: 8, radius: 0.7 },
-        { min: 8, max: Infinity, radius: 0.9 },
+    var C_UM_THZ = 299.792458; // wavelength in \u00b5m = C_UM_THZ / frequency in THz
+    var UNITS = {
+        THz: { label: 'THz', axis: 'Frequency', fmt: '.2f', digits: 2, log: false, from: function (f) { return f; } },
+        cm1: {
+            label: 'cm\u207b\u00b9', axis: 'Wavenumber', fmt: ',.0f', digits: 0, log: false,
+            from: function (f) { return f * THZ_TO_CM1; },
+        },
+        um: {
+            label: '\u00b5m', axis: 'Wavelength', fmt: ',.1f', digits: 1, log: true,
+            from: function (f) { return f > 0 ? C_UM_THZ / f : null; },
+        },
+    };
+    var TO_THZ = {
+        THz: function (v) { return v; },
+        cm1: function (v) { return v / THZ_TO_CM1; },
+        um: function (v) { return C_UM_THZ / v; },
+    };
+    var FREQUENCY_PLOTS = ['vdos-div', 'vdos-reduced-div', 'vdos-ir-div'];
+    var unit = 'THz';
+
+    function fmtFrequency(f) {
+        var def = UNITS[unit];
+        var v = def.from(f);
+        if (v === null) return '\u221e ' + def.label;
+        return fmtNumber(v) + ' ' + def.label;
+    }
+
+    function fmtNumber(v) {
+        var digits = UNITS[unit].digits;
+        return v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    }
+
+    function fmtBand(band) {
+        var a = UNITS[unit].from(band[0]), b = UNITS[unit].from(band[1]);
+        if (a === null) return '\u2265 ' + fmtFrequency(band[1]);
+        return fmtNumber(Math.min(a, b)) + '\u2013' + fmtNumber(Math.max(a, b)) + ' ' + UNITS[unit].label;
+    }
+
+    // Remember each plot's THz data once, then derive every unit from it.
+    function original(gd) {
+        if (!gd._thz) {
+            gd._thz = {
+                x: gd.data.map(function (t) { return t.x ? t.x.slice() : null; }),
+                hover: gd.data.map(function (t) { return t.hovertemplate || null; }),
+                names: gd.data.map(function (t) { return t.name || null; }),
+                shapes: JSON.parse(JSON.stringify(gd.layout.shapes || [])),
+                range: gd.layout.xaxis.range ? gd.layout.xaxis.range.slice() : null,
+                title: (gd.layout.xaxis.title && gd.layout.xaxis.title.text) || gd.layout.xaxis.title || 'Frequency (THz)',
+            };
+        }
+        return gd._thz;
+    }
+
+    function convertPlot(gd) {
+        if (!gd || !gd.data) return;
+        var o = original(gd), def = UNITS[unit];
+        var data = gd.data.map(function (t, i) {
+            var trace = Object.assign({}, t);
+            if (o.x[i]) trace.x = o.x[i].map(def.from);
+            if (o.hover[i]) trace.hovertemplate = o.hover[i].replace(/%\{x[^}]*\} THz/, '%{x:' + def.fmt + '} ' + def.label);
+            if (o.names[i]) {
+                trace.name = o.names[i].replace(/([\d.]+) THz/, function (_, f) { return fmtFrequency(parseFloat(f)); });
+            }
+            return trace;
+        });
+        var xaxis = Object.assign({}, gd.layout.xaxis, {
+            type: def.log ? 'log' : 'linear',
+            title: { text: String(o.title).replace(/Frequency \(THz\)/, def.axis + ' (' + def.label + ')') },
+        });
+        if (o.range) {
+            var lo = Math.max(o.range[0], positiveMin(o.x)), hi = o.range[1];
+            xaxis.range = def.log
+                ? [Math.log10(def.from(hi)), Math.log10(def.from(lo))]
+                : [def.from(o.range[0]), def.from(hi)];
+            xaxis.autorange = false;
+        } else {
+            xaxis.autorange = true;
+        }
+        var layout = Object.assign({}, gd.layout, { xaxis: xaxis, shapes: convertShapes(o.shapes) });
+        Plotly.react(gd, data, layout);
+    }
+
+    function convertShapes(shapes) {
+        var def = UNITS[unit];
+        return shapes.map(function (s) {
+            if (s.xref !== 'x') return s;
+            // Zero frequency is an infinite wavelength: stretch the shape to the edge of the log axis.
+            var x0 = def.from(s.x0), x1 = def.from(s.x1);
+            return Object.assign({}, s, { x0: x0 === null ? 1e9 : x0, x1: x1 === null ? 1e9 : x1 });
+        });
+    }
+
+    function positiveMin(arrays) {
+        var m = Infinity;
+        arrays.forEach(function (x) { (x || []).forEach(function (v) { if (v > 0 && v < m) m = v; }); });
+        return m === Infinity ? 1 : m;
+    }
+
+    function setUnit(newUnit) {
+        unit = UNITS[newUnit] ? newUnit : 'THz';
+        FREQUENCY_PLOTS.forEach(function (id) { convertPlot(document.getElementById(id)); });
+        document.querySelectorAll('[data-thz]').forEach(function (el) {
+            el.textContent = fmtFrequency(parseFloat(el.getAttribute('data-thz')));
+        });
+        if (selected) {
+            markBand(selected.band_thz);
+            renderInfo(selected);
+        }
+        try { localStorage.setItem('vdosUnit', unit); } catch (e) { /* storage unavailable */ }
+    }
+
+    // ---- Per-atom view ----------------------------------------------------------------------------------------------
+    // Spheres grow with the weight relative to the average atom of the band; below-average atoms are faint grey dots.
+    var SIZE_BUCKETS = [
+        { min: 0, max: 1, radius: 0.15, label: '< 1\u00d7', grey: true },
+        { min: 1, max: 2, radius: 0.3, label: '1\u20132\u00d7' },
+        { min: 2, max: 4, radius: 0.5, label: '2\u20134\u00d7' },
+        { min: 4, max: 8, radius: 0.7, label: '4\u20138\u00d7' },
+        { min: 8, max: Infinity, radius: 0.9, label: '\u2265 8\u00d7' },
     ];
+    var GREY = '#b0b0b0', GREY_OPACITY = 0.5;
     var GROUPING_TITLES = { element: 'Element', oxygen: 'Oxygen species', qn: 'Q\u207f species' };
 
     var viewer = null;
+    // 3Dmol renders one sphere opacity per model, so the half-transparent grey dots get their own copy of the structure.
+    var solidModel = null, greyModel = null;
     var weights = null;
+    var selected = null;
     var request = 0;
+
+    function jmol(elem) {
+        var table = ($3Dmol.elementColors && $3Dmol.elementColors.Jmol) || {};
+        return table[elem] !== undefined ? table[elem] : 0x909090;
+    }
+
+    function hex(color) { return '#' + ('000000' + color.toString(16)).slice(-6); }
 
     function xyzData() {
         if (typeof structureData === 'string' && structureData.trim()) return structureData;
@@ -30,7 +155,8 @@
         if (!container || !xyz.trim()) return null;
         container.innerHTML = '';
         viewer = $3Dmol.createViewer(container, { backgroundColor: 'white' });
-        viewer.addModel(xyz, 'xyz');
+        solidModel = viewer.addModel(xyz, 'xyz');
+        greyModel = viewer.addModel(xyz, 'xyz');
         viewer.setHoverable({}, true, function (atom, v) {
             if (atom.label || !weights) return;
             var w = weights[atom.index];
@@ -47,21 +173,45 @@
         return viewer;
     }
 
+    function elementsInModel() {
+        var seen = {};
+        solidModel.selectedAtoms({}).forEach(function (a) { seen[a.elem] = true; });
+        return Object.keys(seen).sort();
+    }
+
     function colourAtoms(relative) {
         weights = relative;
         var v = ensureViewer();
         if (!v) return;
         v.setStyle({}, {});
-        BUCKETS.forEach(function (b) {
+        SIZE_BUCKETS.forEach(function (b) {
             var indices = [];
             relative.forEach(function (w, i) { if (w >= b.min && w < b.max) indices.push(i); });
             if (!indices.length) return;
             var sphere = b.grey
-                ? { radius: b.radius, color: '#b0b0b0', opacity: 0.5 }
+                ? { radius: b.radius, color: GREY, opacity: GREY_OPACITY }
                 : { radius: b.radius, colorscheme: 'Jmol' };
-            v.setStyle({ index: indices }, { sphere: sphere });
+            v.setStyle({ model: b.grey ? greyModel : solidModel, index: indices }, { sphere: sphere });
         });
         v.render();
+        renderLegend();
+    }
+
+    function swatch(css, label, size) {
+        var d = size || 14;
+        return '<span class="legend-item"><span class="legend-swatch" style="background:' + css + '; width:' + d
+            + 'px; height:' + d + 'px"></span>' + label + '</span>';
+    }
+
+    function renderLegend() {
+        var legend = document.getElementById('vdos-atoms-legend');
+        if (!legend || !viewer) return;
+        var html = elementsInModel().map(function (e) { return swatch(hex(jmol(e)), e); }).join('');
+        html += '<span class="legend-sep"></span>';
+        html += SIZE_BUCKETS.map(function (b) {
+            return swatch(b.grey ? GREY : '#808080', b.label, Math.round(8 + 14 * b.radius));
+        }).join('') + '<span class="legend-item">of the average atom</span>';
+        legend.innerHTML = html;
     }
 
     function pct(x) { return (100 * x).toFixed(x < 0.1 ? 1 : 0) + '%'; }
@@ -74,10 +224,8 @@
 
     function renderInfo(data) {
         var info = document.getElementById('vdos-atoms-info');
-        var lo = data.band_thz[0], hi = data.band_thz[1];
         var html = '<div class="property"><span class="property-label">Band:</span><span class="property-value">'
-            + lo.toFixed(1) + '\u2013' + hi.toFixed(1) + ' THz (' + (lo * THZ_TO_CM1).toFixed(0) + '\u2013'
-            + (hi * THZ_TO_CM1).toFixed(0) + ' cm\u207b\u00b9)</span></div>'
+            + fmtBand(data.band_thz) + '</span></div>'
             + '<div class="property"><span class="property-label">Share of the VDOS:</span>'
             + '<span class="property-value">' + pct(data.band_weight) + '</span></div>';
         Object.keys(GROUPING_TITLES).forEach(function (grouping) {
@@ -105,19 +253,19 @@
     }
 
     function markBand(band) {
-        Plotly.relayout('vdos-div', {
-            shapes: [{
-                type: 'rect', xref: 'x', yref: 'paper', x0: band[0], x1: band[1], y0: 0, y1: 1,
-                fillcolor: 'rgba(214, 39, 40, 0.15)', line: { width: 0 }, layer: 'below',
-            }],
-        });
+        var gd = document.getElementById('vdos-div');
+        var shapes = convertShapes(original(gd).shapes.concat([{
+            type: 'rect', xref: 'x', yref: 'paper', x0: band[0], x1: band[1], y0: 0, y1: 1,
+            fillcolor: 'rgba(214, 39, 40, 0.15)', line: { width: 0 }, layer: 'below',
+        }]));
+        Plotly.relayout(gd, { shapes: shapes });
     }
 
-    function selectFrequency(frequency) {
+    function selectFrequency(frequencyThz) {
         var info = document.getElementById('vdos-atoms-info');
         var current = ++request;
-        info.innerHTML = 'Loading ' + frequency.toFixed(2) + ' THz\u2026';
-        fetch('/jobs/' + encodeURIComponent(taskId) + '/vdos/atoms?top=8&frequency_thz=' + frequency)
+        info.innerHTML = 'Loading ' + fmtFrequency(frequencyThz) + '\u2026';
+        fetch('/jobs/' + encodeURIComponent(taskId) + '/vdos/atoms?top=8&frequency_thz=' + frequencyThz)
             .then(function (r) {
                 return r.json().then(function (body) {
                     if (!r.ok) throw new Error(body.detail || r.statusText);
@@ -126,6 +274,7 @@
             })
             .then(function (data) {
                 if (current !== request) return;
+                selected = data;
                 markBand(data.band_thz);
                 colourAtoms(data.relative_weight);
                 renderInfo(data);
@@ -135,10 +284,19 @@
             });
     }
 
+    // ---- Wiring ---------------------------------------------------------------------------------------------------------
     var plot = document.getElementById('vdos-div');
-    if (plot && plot.on) {
+    if (plot && plot.on && document.getElementById('vdos-atoms-viewer')) {
         plot.on('plotly_click', function (event) {
-            if (event.points && event.points.length) selectFrequency(event.points[0].x);
+            if (event.points && event.points.length) selectFrequency(TO_THZ[unit](event.points[0].x));
         });
+    }
+    var unitSelect = document.getElementById('vdos-unit');
+    if (unitSelect) {
+        var saved = null;
+        try { saved = localStorage.getItem('vdosUnit'); } catch (e) { /* storage unavailable */ }
+        if (saved && UNITS[saved]) unitSelect.value = saved;
+        unitSelect.addEventListener('change', function () { setUnit(unitSelect.value); });
+        if (unitSelect.value !== 'THz') setUnit(unitSelect.value);
     }
 })();

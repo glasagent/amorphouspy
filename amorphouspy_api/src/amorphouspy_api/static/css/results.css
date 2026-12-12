@@ -496,3 +496,17 @@ button:hover {
 .vdos-atoms-table td:first-child {
     text-align: left;
 }
+
+#vdos-atoms-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-left: auto;
+    align-items: center;
+}
+
+.legend-sep {
+    width: 1px;
+    height: 16px;
+    background: #ccc;
+}

@@ -365,15 +365,24 @@
                 {% set vs = vdos_summary %}
                 <div class="tab-content{% if not has_structure and not has_analysis and not has_viscosity and not has_cte and not has_elastic %} active{% endif %}"
                     id="tab-vdos">
-                    <div class="section-title">Vibrational Density of States</div>
+                    <div class="section-title" style="display: flex; align-items: center; gap: 12px;">
+                        Vibrational Density of States
+                        <label style="margin-left: auto; font-size: 0.8em; font-weight: normal;">Frequency unit:
+                            <select id="vdos-unit">
+                                <option value="THz" selected>THz</option>
+                                <option value="cm1">cm&#8315;&sup1; (wavenumber)</option>
+                                <option value="um">&micro;m (wavelength)</option>
+                            </select>
+                        </label>
+                    </div>
                     <div style="display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start;">
                         <div style="flex: 0 0 auto; min-width: 240px;">
                             {% if vs.boson_peak_thz is defined %}
                             <div class="property">
                                 <span class="property-label"
                                     title="Maximum of g(&nu;)/&nu;&sup2; within the search range">Boson peak:</span>
-                                <span class="property-value">{{ "%.2f"|format(vs.boson_peak_thz) }} THz
-                                    ({{ "%.0f"|format(vs.boson_peak_thz * 33.356) }} cm&#8315;&sup1;){% if vs.boson_peak_at_edge %}
+                                <span class="property-value"><span data-thz="{{ vs.boson_peak_thz }}">{{
+                                    "%.2f"|format(vs.boson_peak_thz) }} THz</span>{% if vs.boson_peak_at_edge %}
                                     <span title="Maximum on the edge of the search range: no peak found inside it">&#9888;</span>{% endif %}</span>
                             </div>
                             {% endif %}
@@ -427,6 +436,9 @@
                     {% if vdos_atoms %}
                     <div class="section-title" style="font-size: 1em; margin-top: 20px;">Atoms vibrating at a
                         frequency</div>
+                    <div class="controls">
+                        <div id="vdos-atoms-legend"></div>
+                    </div>
                     <div style="display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start;">
                         <div style="flex: 1 1 500px; min-width: 0;">
                             <div id="vdos-atoms-viewer">
@@ -439,9 +451,10 @@
                         </div>
                     </div>
                     <p style="font-size: 0.9em; color: #666; margin-top: 10px;">
-                        Each atom's share of the VDOS in the selected band, relative to the average atom: larger
-                        spheres (element colours) vibrate more than average at that frequency, small grey dots less.
-                        From the velocity spectra of the same NVE blocks; it shows <em>where</em> the motion sits, not
+                        Each atom's share of the VDOS in the selected band, relative to the average atom of that band.
+                        Atoms moving more than average are drawn in their element colours (see legend), larger the
+                        more they move; atoms moving less are small grey dots. Hover over an atom for its value. From
+                        the velocity spectra of the same NVE blocks; it shows <em>where</em> the motion sits, not
                         individual normal modes.
                     </p>
                     {% endif %}
@@ -584,8 +597,8 @@
     </script>
     {% if vdos_atoms %}
     <script>const vdosStructureData = {{ (vdos_structure_xyz or "") | tojson }};</script>
-    <script src="/static/js/vdos.js"></script>
     {% endif %}
+    <script src="/static/js/vdos.js"></script>
     {% endif %}
 
     <script>
