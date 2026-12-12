@@ -46,15 +46,14 @@ def _build_vdos_plot(vdos_data: dict[str, Any]) -> dict:
     x = vdos_data["frequencies_thz"]
     vdos = vdos_data["vdos"]
     sem = vdos_data.get("vdos_sem") or {}
-    hover = "%{x:.2f} THz (%{customdata:.0f} cm⁻¹)<br>g = %{y:.4g} THz⁻¹"
-    custom = [f * THZ_TO_CM1 for f in x]
+    # The frequency unit switch of the page rewrites "%{x...} THz" in this template.
+    hover = "%{x:.2f} THz<br>g = %{y:.4g} THz⁻¹"
 
     traces: list[dict] = [
         *_band(x, vdos["total"], sem.get("total"), "rgba(0,0,0,0.25)", "Total"),
         {
             "x": x,
             "y": vdos["total"],
-            "customdata": custom,
             "type": "scatter",
             "mode": "lines",
             "name": "Total",
@@ -73,7 +72,6 @@ def _build_vdos_plot(vdos_data: dict[str, Any]) -> dict:
                 {
                     "x": x,
                     "y": curve,
-                    "customdata": custom,
                     "type": "scatter",
                     "mode": "lines",
                     "name": label,
