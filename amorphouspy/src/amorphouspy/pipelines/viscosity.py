@@ -44,6 +44,7 @@ def _run_single_viscosity(
     max_lag: int | None,
     server_kwargs: dict[str, Any],
     equilibration_steps: int | None = None,
+    melt_timestep: float = 1.0,
 ) -> dict[str, Any]:
     """Cool the initial structure to *temp_low*, then run a viscosity simulation.
 
@@ -53,7 +54,8 @@ def _run_single_viscosity(
     tasks can run in parallel with the main melt-quench.
 
     When *temp_high* is ``None`` the melt-quench uses the potential-dependent
-    default melt temperature.
+    default melt temperature. The melt-quench integrates with *melt_timestep*
+    and the production run with *timestep* (both in fs).
     """
     structure = base_result["structure_generation"]["structure"]
     potential = base_result["structure_generation"]["potential"]
@@ -63,7 +65,7 @@ def _run_single_viscosity(
         potential=potential,
         temperature_high=float(temp_high) if temp_high is not None else None,
         temperature_low=float(temp_low),
-        timestep=1.0,
+        timestep=float(melt_timestep),
         cooling_rate=float(cooling_rate),
         n_dump=n_dump,
         n_print_thermo=n_print_thermo,
@@ -139,6 +141,7 @@ def submit_viscosity_workflow(
     *,
     is_slurm: bool = False,
     cache_key: str | None = None,
+    melt_timestep: float = 1.0,
 ) -> Future:
     """Submit per-temperature viscosity tasks and a collection step.
 
@@ -156,7 +159,7 @@ def submit_viscosity_workflow(
         temp_high: Starting melt temperature (K) for the cooling step.
             ``None`` uses the potential-dependent default melt temperature.
         cooling_rate: Cooling rate in K/s.
-        timestep: MD timestep in fs.
+        timestep: MD timestep in fs of the viscosity production run.
         n_timesteps: Production run length (steps).
         n_dump: Dump intervall in MD steps.
         n_print_thermo: Intervall of outputting thermodynamic data.
@@ -168,6 +171,8 @@ def submit_viscosity_workflow(
         base_resource_dict: executorlib resource dict for lightweight tasks.
         is_slurm: Whether to set ``job_name`` in resource dicts.
         cache_key: Optional cache key prefix.
+        melt_timestep: MD timestep in fs of the melt-quench before each production
+            run; use 0.5 fs for hydrogen-containing glasses.
 
     Returns:
         Future resolving to ``{"viscosity": {...}}``.
@@ -201,6 +206,7 @@ def submit_viscosity_workflow(
             max_lag=max_lag,
             server_kwargs=server_kwargs,
             equilibration_steps=equilibration_steps,
+            melt_timestep=melt_timestep,
         )
 
     collect_rd: dict[str, Any] = dict(base_resource_dict)

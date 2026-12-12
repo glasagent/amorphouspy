@@ -175,6 +175,7 @@ def _submit_viscosity(
         base_resource_dict=base_resource_dict,
         is_slurm=is_slurm,
         cache_key=cache_key,
+        melt_timestep=_timestep(submission.simulation.timestep),
     )
 
 
