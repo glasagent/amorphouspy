@@ -78,3 +78,75 @@ def test_rerun_all_removes_everything(tmp_path: Path, monkeypatch: pytest.Monkey
     _clear_executor_cache(HASH, failed_only=False)
 
     assert list(tmp_path.glob(f"{HASH}*.h5")) == []
+
+
+def _write_input(cache_dir: Path, step: str, queue_id: int) -> Path:
+    """Create an executorlib ``_i.h5`` of a submitted step that has no output yet."""
+    inp = cache_dir / f"{HASH}_{step}_i.h5"
+    dump(file_name=str(inp), data_dict={"queue_id": queue_id})
+    return inp
+
+
+def test_active_queue_ids_drops_jobs_with_unsatisfiable_dependency(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Jobs pending on a failed dependency can never run, so they do not count as active."""
+    import subprocess
+
+    from amorphouspy_api.executor import active_queue_ids
+
+    out = "101 None\n102 Dependency\n103 DependencyNeverSatisfied\n"
+    monkeypatch.setattr(subprocess, "run", lambda *a, **_k: subprocess.CompletedProcess(a, 0, stdout=out))
+    assert active_queue_ids() == {101, 102}
+
+    def fail(*_a: object, **_k: object) -> None:
+        raise subprocess.CalledProcessError(1, "squeue")
+
+    monkeypatch.setattr(subprocess, "run", fail)
+    assert active_queue_ids() is None
+
+
+def test_resubmission_removes_inputs_of_ended_queue_jobs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Inputs whose queue job ended without output are removed so executorlib resubmits the step."""
+    import subprocess
+
+    from amorphouspy_api.routers.jobs import _remove_ended_inputs
+
+    from amorphouspy_api import config, executor
+
+    monkeypatch.setattr(config, "MELTQUENCH_PROJECT_DIR", tmp_path)
+    monkeypatch.setattr(executor, "_is_slurm", lambda: True)
+    monkeypatch.setattr(executor, "active_queue_ids", lambda: {200})
+    cancelled: list[list[str]] = []
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **_k: cancelled.append(cmd))
+
+    ended = _write_input(tmp_path, "viscosity_1500K", queue_id=136234)
+    queued = _write_input(tmp_path, "viscosity_2000K", queue_id=200)
+    finished = _write_step(tmp_path, "melt_quench", success=True, queue_id=136232)
+
+    _remove_ended_inputs(HASH)
+
+    assert not ended.exists()
+    assert cancelled == [["scancel", "136234"]]
+    assert queued.exists()
+    assert finished.exists()
+    assert (tmp_path / f"{HASH}_melt_quench_i.h5").exists()
+
+
+def test_reconciler_fails_step_whose_queue_job_ended(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A step without output whose queue job is gone is failed instead of running forever."""
+    from amorphouspy_api.routers import jobs_helpers
+
+    monkeypatch.setattr(jobs_helpers, "MELTQUENCH_PROJECT_DIR", tmp_path)
+    _write_input(tmp_path, "structure_generation", queue_id=136234)
+
+    progress, _, has_failure, errors = jobs_helpers._probe_step_caches(
+        "job", HASH, ["structure_generation"], active_queue_ids={136234}
+    )
+    assert progress == {"structure_generation": "running"}
+    assert not has_failure
+
+    progress, _, has_failure, errors = jobs_helpers._probe_step_caches(
+        "job", HASH, ["structure_generation"], active_queue_ids=set()
+    )
+    assert progress == {"structure_generation": "failed"}
+    assert has_failure
+    assert "136234" in errors["structure_generation"]

@@ -15,7 +15,7 @@ from ase.data import chemical_symbols
 
 from amorphouspy_api.config import MELTQUENCH_PROJECT_DIR
 from amorphouspy_api.database import get_job_store
-from amorphouspy_api.executor import get_executor, get_future_from_cache
+from amorphouspy_api.executor import ended_queue_id, get_executor, get_future_from_cache
 from amorphouspy_api.models import (
     JobProgress,
     JobSubmission,
@@ -353,8 +353,14 @@ def _probe_step_caches(
     request_hash: str,
     all_steps: list[str],
     existing_results: dict[str, object] | None = None,
+    active_queue_ids: set[int] | None = None,
 ) -> tuple[dict[str, str], dict[str, object], bool, dict[str, str]]:
-    """Probe per-step caches and return (progress, partial_results, has_failure, errors)."""
+    """Probe per-step caches and return (progress, partial_results, has_failure, errors).
+
+    With *active_queue_ids* (the Slurm jobs that can still run), a step that looks
+    running but whose queue job has ended without output is reported failed
+    instead of running forever (see :func:`~amorphouspy_api.executor.ended_queue_id`).
+    """
     cache_dir = str(MELTQUENCH_PROJECT_DIR)
     progress: dict[str, str] = {}
     partial_results: dict[str, object] = dict(existing_results or {})
@@ -367,6 +373,15 @@ def _probe_step_caches(
     # already been probed by the time we reach the step that needs it.
     for step_name in all_steps:
         status, result, error = _probe_single_step(cache_dir, request_hash, step_name, job_id)
+        if status == "running" and active_queue_ids is not None:
+            input_file = MELTQUENCH_PROJECT_DIR / f"{request_hash}_{step_name}_i.h5"
+            queue_id = ended_queue_id(input_file, active_queue_ids)
+            if queue_id is not None:
+                status = "failed"
+                error = (
+                    f"Queue job {queue_id} ended without producing output "
+                    "(cancelled, timed out or crashed); resubmit with rerun=failed."
+                )
         spec = REGISTRY.get(step_name)
         dependency = spec.depends_on if spec else None
         predecessor_done = dependency is None or progress.get(dependency) == "completed"
@@ -413,7 +428,7 @@ def _parse_submission(job: Job) -> JobSubmission | None:
         return None
 
 
-def refresh_job_from_cache(job: Job) -> None:
+def refresh_job_from_cache(job: Job, active_queue_ids: set[int] | None = None) -> None:
     """Re-check executor cache for a running job and update DB if resolved.
 
     Called by the background reconciler only (see
@@ -422,6 +437,10 @@ def refresh_job_from_cache(job: Job) -> None:
     probes each step's individual cache key for granular progress and only
     writes when the progress changed. All writes are a compare-and-swap on
     ``status == "running"``, so a job cancelled in the meantime is untouched.
+
+    *active_queue_ids* (Slurm jobs that can still run, from
+    :func:`~amorphouspy_api.executor.active_queue_ids`) lets steps whose queue
+    job ended without output be marked failed; ``None`` skips that check.
     """
     cache_dir = str(MELTQUENCH_PROJECT_DIR)
     cache_key = job.request_hash
@@ -454,7 +473,7 @@ def refresh_job_from_cache(job: Job) -> None:
         all_steps.extend(a.type for a in submission.analyses if a.type in ANALYSIS_NAMES)
 
     progress, partial_results, has_failure, errors = _probe_step_caches(
-        job.job_id, job.request_hash, all_steps, job.result_data
+        job.job_id, job.request_hash, all_steps, job.result_data, active_queue_ids
     )
     # Nothing new: skip rewriting the (potentially very large) result_data.
     if not has_failure and progress == (job.progress or {}):

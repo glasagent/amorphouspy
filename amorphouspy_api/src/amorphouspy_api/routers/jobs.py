@@ -119,6 +119,36 @@ def _clear_executor_cache(request_hash: str, *, failed_only: bool = False) -> No
             i_file.unlink(missing_ok=True)
 
 
+def _remove_ended_inputs(request_hash: str) -> None:
+    """Delete ``_i.h5`` files whose queue job ended without output, so executorlib resubmits them.
+
+    A step whose Slurm job was cancelled (e.g. by an API restart) or crashed
+    before writing output keeps its ``_i.h5``. executorlib would reuse the dead
+    queue id instead of resubmitting, leaving the job ``running`` forever (see
+    :func:`~amorphouspy_api.executor.ended_queue_id`). Jobs stuck pending on a
+    failed dependency are cancelled first. Only acts on SLURM and skips
+    everything if ``squeue`` fails.
+    """
+    import subprocess
+
+    from amorphouspy_api.config import MELTQUENCH_PROJECT_DIR
+    from amorphouspy_api.executor import _is_slurm, active_queue_ids, ended_queue_id
+
+    if not _is_slurm():
+        return
+    active = active_queue_ids()
+    if active is None:
+        return
+    for f in sorted(Path(MELTQUENCH_PROJECT_DIR).glob(f"{request_hash}*_i.h5")):
+        queue_id = ended_queue_id(f, active)
+        if queue_id is None:
+            continue
+        # A no-op for ended jobs; removes jobs pending forever on a failed dependency.
+        subprocess.run(["scancel", str(queue_id)], capture_output=True, check=False)  # noqa: S603, S607
+        logger.info("Removing input file %s of ended queue job %d (resubmit)", f.name, queue_id)
+        f.unlink(missing_ok=True)
+
+
 def _strip_stale_queue_id(cache_file: Path) -> None:
     """Delete the stored SLURM ``queue_id`` from a kept cache output file.
 
@@ -321,6 +351,7 @@ def submit_job(
         _clear_executor_cache(req_hash)
     elif rerun is RerunMode.FAILED:
         _clear_executor_cache(req_hash, failed_only=True)
+    _remove_ended_inputs(req_hash)
 
     # Create new job record
     job_id = str(uuid4())

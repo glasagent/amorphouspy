@@ -124,6 +124,66 @@ def _is_slurm() -> bool:
     return os.environ.get("EXECUTOR_TYPE", "test").lower() == "slurm"
 
 
+def active_queue_ids() -> set[int] | None:
+    """Return the ids of the Slurm jobs that can still run (pending, running, completing).
+
+    Pending jobs whose dependency failed (reason ``DependencyNeverSatisfied``) are
+    excluded: without ``kill_invalid_depend`` Slurm keeps them queued forever.
+
+    Returns:
+        The job ids, or ``None`` when ``squeue`` is unavailable or fails, so callers
+        can skip any clean-up rather than mistake every job for ended.
+    """
+    import subprocess
+
+    try:
+        out = subprocess.run(
+            ["squeue", "--noheader", "--format=%A %r"],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=60,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        logger.warning("squeue failed; not checking for ended queue jobs", exc_info=True)
+        return None
+    active: set[int] = set()
+    for line in out.splitlines():
+        job_id, _, reason = line.strip().partition(" ")
+        if job_id.isdigit() and reason.strip() != "DependencyNeverSatisfied":
+            active.add(int(job_id))
+    return active
+
+
+def ended_queue_id(input_file: Path, active: set[int]) -> int | None:
+    """Return the queue id of an executorlib ``_i.h5`` whose job ended without output.
+
+    executorlib only resubmits a step when Slurm no longer knows its recorded job,
+    but ``sacct`` keeps reporting cancelled or crashed jobs. Such a step is then
+    never resubmitted and never produces output, so the job hangs as running.
+
+    Args:
+        input_file: The step's ``<key>_i.h5``.
+        active: Ids from :func:`active_queue_ids`.
+
+    Returns:
+        The ended job's id, or ``None`` if the step has output, has no recorded
+        job, or its job can still run.
+    """
+    from executorlib.standalone.hdf import get_queue_id
+
+    if input_file.with_name(input_file.name.removesuffix("_i.h5") + "_o.h5").exists():
+        return None
+    try:
+        queue_id = get_queue_id(file_name=str(input_file))
+    except Exception:
+        logger.debug("Could not read queue id from %s", input_file.name)
+        return None
+    if queue_id is None or queue_id in active:
+        return None
+    return int(queue_id)
+
+
 def get_base_resource_dict() -> dict[str, Any]:
     """Get base resource dictionary shared by all steps.
 
