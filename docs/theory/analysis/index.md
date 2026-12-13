@@ -6,15 +6,17 @@ Tools for computing structural descriptors of amorphous materials. All analysis 
 
 ## Comprehensive Analysis
 
-### `analyze_structure(structure, ...)`
+### `analyze_structure(atoms, ...)`
 
-Runs all available analyses in one call and returns a structured `StructureData` object containing RDF, coordination, $Q^n$, bond angles, ring statistics, and cavity data.
+Runs the standard analyses in one call: density, RDFs, coordination, $Q^n$, bond angles, ring statistics and the structure factor. Cavities and tetrahedral distortion are not included; run `compute_cavities` and `compute_tetrahedral_distortion` separately.
+
+It always returns a tuple `(mean_data, sem_data)` of two `StructureData` objects. For a single structure `mean_data` holds the results and every entry of `sem_data` is 0. With `frame_averaging=True` and a list of frames, `mean_data` holds the averages over the frames and `sem_data` their standard errors. Without `frame_averaging`, only the first frame of a list is analysed.
 
 ```python
 from amorphouspy import analyze_structure
 from amorphouspy.properties.structural.all import plot_analysis_results_plotly
 
-data = analyze_structure(glass_structure)
+data, _ = analyze_structure(glass_structure)
 
 # Access individual results
 print(f"Density: {data.density:.3f} g/cm³")
@@ -54,7 +56,7 @@ Oxygen is handled separately. Any element not in the above sets triggers a `warn
 The resolved classification is available on the result:
 
 ```python
-data = analyze_structure(glass_structure)
+data, _ = analyze_structure(glass_structure)
 print(data.elements.formers)    # e.g. ["Si", "Al"]
 print(data.elements.modifiers)  # e.g. ["Na", "Ca"]
 print(data.elements.cutoffs)    # e.g. {"Si": 2.0, "Al": 2.1, "Na": 3.4, "O": 1.9}
@@ -85,6 +87,7 @@ Each analysis method has its own dedicated page with full parameter documentatio
 | **Projected RDF** | [Projected RDF](projected_rdf.md) | Uniaxial (Y₂₀) and shear (Y₂₁/Y₂₂) anisotropy from deformed glasses |
 | **$Q^n$ Distribution** | [$Q^n$ & Network Connectivity](qn.md) | Bridging oxygen analysis, network connectivity |
 | **Bond Angles** | [Bond Angle Distribution](bond_angles.md) | O-X-O and X-O-X angle histograms |
+| **Tetrahedral Distortion** | [Tetrahedral Distortion](tetrahedra.md) | Order parameter $q$ and continuous shape measure $S(\mathrm{T\text{-}4})$ per tetrahedral former |
 | **Ring Statistics** | [Ring Analysis](rings.md) | Guttman shortest-path ring counting on the bipartite T-O network |
 | **Cavity Analysis** | [Cavity / Void Analysis](cavities.md) | Void volume and size distributions via mcubes voxelization |
 | **Thermal Expansion** | [CTE Analysis](cte_analysis.md) | From NPT enthalpy-volume fluctuations |

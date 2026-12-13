@@ -132,8 +132,8 @@ Run a comprehensive structural analysis with a single function call:
 from amorphouspy import analyze_structure
 from amorphouspy.properties.structural.all import plot_analysis_results_plotly
 
-# Compute all structural properties
-data = analyze_structure(glass_structure)
+# Compute all structural properties (the second value holds standard errors, all 0 for one structure)
+data, _ = analyze_structure(glass_structure)
 
 # Inspect results
 print(f"Density: {data.density:.3f} g/cm³")
