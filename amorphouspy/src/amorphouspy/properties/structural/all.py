@@ -831,9 +831,9 @@ def analyze_structure(
     """Perform a comprehensive structural analysis of an atomic configuration.
 
     Args:
-        atoms: Atomic configuration to analyze, or a list of frames when frame_averaging=True.
+        atoms: Atomic configuration to analyze, or a list of frames. Without
+            ``frame_averaging`` only the first frame of a list is analyzed.
         frame_averaging: If True, average results over all frames in atoms (list[Atoms]).
-            Returns a tuple (mean_data, sem_data) where both are StructureData instances.
             Ring statistics are computed on the first frame only; all other properties
             are averaged over all frames.
         compute_rings: Whether to run the ring statistics analysis.
@@ -844,12 +844,19 @@ def analyze_structure(
         n_bins: Number of bins for RDF calculation (default 500).
 
     Returns:
-        StructureData: Object containing structured analysis results.
-        When frame_averaging=True, returns tuple[StructureData, StructureData] — (mean, sem).
+        A 2-tuple, always, with or without frame averaging:
+            mean_data: StructureData with the analysis results, averaged over
+                the frames when ``frame_averaging=True``.
+            sem_data: StructureData with the standard error of the mean of
+                each averaged quantity. For a single structure every SEM is 0.
+
+    Raises:
+        ValueError: If ``frame_averaging=True`` and ``atoms`` is an empty list.
 
     Example:
-        >>> structure_data = analyze_structure(my_atoms)
+        >>> structure_data, _ = analyze_structure(my_atoms)
         >>> print(structure_data.density)
+        >>> mean_data, sem_data = analyze_structure(frames, frame_averaging=True)
 
     """
     if frame_averaging:

@@ -56,6 +56,7 @@ from amorphouspy.properties.structural.qn import (
 from amorphouspy.properties.structural.rdf import compute_coordination, compute_rdf
 from amorphouspy.properties.structural.rings import compute_guttmann_rings, generate_bond_length_dict
 from amorphouspy.properties.structural.structure_factor import compute_structure_factor
+from amorphouspy.properties.structural.tetrahedra import compute_tetrahedral_distortion
 from amorphouspy.properties.vibrational import (
     classify_vibrational_groups,
     compute_atom_band_vdos,
@@ -115,6 +116,7 @@ __all__ = [
     "compute_rdf",
     "compute_reduced_vdos",
     "compute_structure_factor",
+    "compute_tetrahedral_distortion",
     "compute_vacf_from_velocities",
     "compute_vdos_from_velocities",
     "compute_vibrational_thermodynamics",

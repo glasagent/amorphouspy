@@ -86,6 +86,7 @@ nav:
         - Projected RDF: theory/analysis/projected_rdf.md
         - Qn Distribution: theory/analysis/qn.md
         - Bond Angles: theory/analysis/bond_angles.md
+        - Tetrahedral Distortion: theory/analysis/tetrahedra.md
         - Ring Statistics: theory/analysis/rings.md
         - Cavity Analysis: theory/analysis/cavities.md
         - Structure Factor: theory/analysis/structure_factor.md
