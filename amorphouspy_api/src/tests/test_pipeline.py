@@ -417,3 +417,28 @@ def test_run_elastic_maps_config_pressure_to_ensemble(pressure: float | None, en
     kwargs = mock_elastic.call_args.kwargs
     assert kwargs["ensemble"] == ensemble
     assert kwargs["npt_pressure"] == pressure
+
+
+def test_submit_viscosity_melts_with_simulation_timestep() -> None:
+    """The viscosity melt-quench uses the job's melt-quench timestep (0.5 fs with H), not a fixed 1 fs."""
+    from amorphouspy_api.models import ViscosityAnalysis
+    from amorphouspy_api.pipeline import _submit_viscosity
+
+    submission = SimpleNamespace(
+        potential="mace",
+        simulation=SimpleNamespace(
+            n_atoms=3000, cores=1, melt_temperature=None, quench_rate=1e13, timestep=0.5, equilibration_steps=None
+        ),
+    )
+    with patch("amorphouspy.pipelines.viscosity.submit_viscosity_workflow") as workflow:
+        _submit_viscosity(
+            executor=None,  # ty: ignore[invalid-argument-type]
+            base_future=None,  # ty: ignore[invalid-argument-type]
+            submission=submission,  # ty: ignore[invalid-argument-type]
+            config=ViscosityAnalysis(timestep=0.5),
+            lammps_resource_dict={},
+            base_resource_dict={},
+            is_slurm=False,
+            cache_key=None,
+        )
+    assert workflow.call_args.kwargs["melt_timestep"] == 0.5

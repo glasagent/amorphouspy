@@ -510,3 +510,46 @@ button:hover {
     height: 16px;
     background: #ccc;
 }
+
+.vdos-tooltip {
+    display: none;
+    position: absolute;
+    z-index: 10;
+    pointer-events: none;
+    background: rgba(255, 255, 255, 0.96);
+    border: 1px solid #bbb;
+    border-radius: 4px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+    padding: 6px 8px;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.vdos-tooltip-head {
+    font-weight: bold;
+    margin-bottom: 4px;
+}
+
+.vdos-tooltip td {
+    padding: 1px 4px;
+}
+
+.vdos-tooltip-share {
+    text-align: right;
+    font-weight: bold;
+}
+
+.vdos-tooltip-g,
+.vdos-tooltip-foot {
+    text-align: right;
+    color: #777;
+    font-size: 0.9em;
+}
+
+.vdos-tooltip-swatch {
+    display: inline-block;
+    width: 10px;
+    height: 3px;
+    margin-right: 5px;
+    vertical-align: middle;
+}
