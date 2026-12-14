@@ -2,10 +2,19 @@
 name = "amorphouspy"
 channels = ["conda-forge"]
 platforms = [
-    { platform = "linux-64" },
-    { platform = "osx-arm64", macos = "14.0" },
-    { platform = "osx-64", macos = "14.0" }
+    { subdir = "linux-64" },
+    { subdir = "osx-arm64", macos = "14.0" },
+    { subdir = "osx-64", macos = "14.0" }
 ]
+# Needed for `subdir` platforms, the matching lock format and the
+# [workspace.exclude-newer] table syntax.
+requires-pixi = ">=0.85.0"
+
+[workspace.exclude-newer]
+# Supply-chain cooldown: ignore uploads from the last 7 days so that malicious
+# or broken releases are likely to be yanked before we lock them. To let a
+# reviewed urgent fix through: `pixi workspace exclude-newer exempt pkg==x.y.z`.
+cutoff = "7d"
 
 [pypi-dependencies]
 # Source of truth for runtime deps: core + the api extra from pyproject.toml.
