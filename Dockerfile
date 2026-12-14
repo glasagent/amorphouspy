@@ -1,5 +1,5 @@
 # amorphouspy-api service
-FROM ghcr.io/prefix-dev/pixi:0.46.0-jammy-cuda-12.6.3 AS build
+FROM ghcr.io/prefix-dev/pixi:0.86.0-jammy-cuda-12.9.1
 
 USER root
 RUN apt-get update && \
@@ -11,15 +11,13 @@ RUN apt-get update && \
 
 WORKDIR /app
 
-COPY pixi.toml pixi.lock ./
-RUN pixi install --locked
-
-COPY LICENSE .
-COPY pyproject.toml .
+# amorphouspy is an editable path dependency in pixi.toml, so its sources and
+# pyproject.toml must be present before `pixi install`.
+COPY pixi.toml pixi.lock pyproject.toml README.md LICENSE ./
 COPY amorphouspy amorphouspy/
-COPY amorphouspy_api/ amorphouspy_api/
-RUN pixi run -- pip install --no-deps --no-build-isolation .
+COPY amorphouspy_api amorphouspy_api/
+RUN pixi install --locked && pixi clean cache --yes
 
 EXPOSE 8000
 
-CMD ["pixi", "run", "serve"]
+CMD ["pixi", "run", "--frozen", "serve"]
