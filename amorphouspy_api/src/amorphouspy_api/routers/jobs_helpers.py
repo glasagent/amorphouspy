@@ -800,7 +800,12 @@ def build_visualization_context(
 
     # --- Temperature-time diagram ---
     if mq:
-        tt_plot = build_temperature_time_plot(mq)
+        simulation_settings = (request_data or {}).get("simulation", {})
+        tt_plot = build_temperature_time_plot(
+            mq,
+            potential=str(potential_type or "pmmcs"),
+            equilibration_steps=simulation_settings.get("equilibration_steps"),
+        )
         if tt_plot:
             context["temperature_time_plot"] = tt_plot
 

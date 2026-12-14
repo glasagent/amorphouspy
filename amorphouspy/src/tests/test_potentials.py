@@ -698,12 +698,15 @@ def test_generate_potential_shik(tmp_path, monkeypatch):
     assert len(result) > 0
 
 
-def test_generate_potential_du_teter(tmp_path, monkeypatch):
-    """generate_potential dispatches to du_teter generator."""
+@pytest.mark.parametrize("potential_type", ["du_teter", "du_teter_dbx_generalized"])
+def test_generate_potential_du_teter(tmp_path, monkeypatch, potential_type):
+    """Both name and model preserve the selected Du/Teter variant."""
     monkeypatch.chdir(tmp_path)
-    result = generate_potential(_sio2_atoms_dict(), potential_type="du_teter")
+    result = generate_potential(_sio2_atoms_dict(), potential_type=potential_type)
     assert isinstance(result, pd.DataFrame)
     assert len(result) > 0
+    assert result.loc[0, "Name"] == potential_type
+    assert result.loc[0, "Model"] == potential_type
 
 
 def test_generate_potential_bmp_harmonic(tmp_path, monkeypatch):
@@ -1187,6 +1190,8 @@ def test_generate_du_teter_original_vs_modified_dbx_approach_differ(tmp_path):
 
     # generate_du_teter_potential should accept and pass through the flag
     df = generate_du_teter_potential(atoms, output_dir=str(tmp_path), n4_model="dbx_generalized")
+    assert df.loc[0, "Name"] == "du_teter_dbx_generalized"
+    assert df.loc[0, "Model"] == "du_teter_dbx_generalized"
     assert "pair_coeff" in "".join(df["Config"].iloc[0])
 
 

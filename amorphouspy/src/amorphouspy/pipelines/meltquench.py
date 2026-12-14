@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
     from amorphouspy.lammps.potentials._config import InteractionConfig
 from amorphouspy.fabrication.meltquench import melt_quench_simulation
-from amorphouspy.fabrication.meltquench_protocols import DEFAULT_COOLING_RATES, DEFAULT_MELT_TEMPERATURES
+from amorphouspy.fabrication.meltquench_protocols import DEFAULT_COOLING_RATES, DEFAULT_MELT_TEMPERATURES, protocol_name
 from amorphouspy.lammps.potentials.potential import generate_potential
 
 logger = logging.getLogger(__name__)
@@ -119,10 +119,12 @@ def run_melt_quench(
     if server_kwargs is None:
         server_kwargs = {}
 
+    resolved_protocol = protocol_name(potential_type)
+
     if temperature_high is None:
-        temperature_high = DEFAULT_MELT_TEMPERATURES.get(potential_type, 5000.0)
+        temperature_high = DEFAULT_MELT_TEMPERATURES.get(resolved_protocol, 5000.0)
     if cooling_rate is None:
-        cooling_rate = DEFAULT_COOLING_RATES.get(potential_type, 1e12)
+        cooling_rate = DEFAULT_COOLING_RATES.get(resolved_protocol, 1e12)
 
     mq = melt_quench_simulation(
         structure=structure,
