@@ -119,10 +119,14 @@ def run_melt_quench(
     if server_kwargs is None:
         server_kwargs = {}
 
+    protocol_name = potential_type.lower()
+    if protocol_name in {"bmp-screened-harmonic", "bmp-harmonic"}:
+        protocol_name = "bmp"
+
     if temperature_high is None:
-        temperature_high = DEFAULT_MELT_TEMPERATURES.get(potential_type, 5000.0)
+        temperature_high = DEFAULT_MELT_TEMPERATURES.get(protocol_name, 5000.0)
     if cooling_rate is None:
-        cooling_rate = DEFAULT_COOLING_RATES.get(potential_type, 1e12)
+        cooling_rate = DEFAULT_COOLING_RATES.get(protocol_name, 1e12)
 
     mq = melt_quench_simulation(
         structure=structure,

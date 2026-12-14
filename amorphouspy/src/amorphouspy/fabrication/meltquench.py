@@ -94,6 +94,8 @@ def melt_quench_simulation(
     """
     seconds_to_femtos = 1e15
     potential_name = str(potential.loc[0, "Name"]).lower()
+    if potential_name in {"bmp-screened-harmonic", "bmp-harmonic"}:
+        potential_name = "bmp"
 
     if temperature_high is None:
         temperature_high = DEFAULT_MELT_TEMPERATURES.get(potential_name, 5000.0)
@@ -109,11 +111,8 @@ def melt_quench_simulation(
 
     cooling_steps = int(((temperature_high - temperature_low) / (timestep * cooling_rate)) * seconds_to_femtos)
 
-    if potential_name in {"bmp-screened-harmonic", "bmp-harmonic"}:
-        potential_name = "bmp"  # both variants share the same MD protocol
-
     # Check if protocol exists
-    elif potential_name not in PROTOCOL_MAP:
+    if potential_name not in PROTOCOL_MAP:
         available = ", ".join(PROTOCOL_MAP.keys())
         msg = f"Unknown potential: {potential_name}. Available protocols: {available}"
         raise ValueError(msg)

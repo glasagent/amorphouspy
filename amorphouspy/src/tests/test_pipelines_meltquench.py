@@ -121,19 +121,34 @@ class TestRunMeltQuench:
         assert set(result.keys()) == expected_keys
 
     @patch("amorphouspy.pipelines.meltquench.melt_quench_simulation")
-    def test_default_temperature_high_from_protocol(self, mock_mq: MagicMock) -> None:
-        """Default temperature_high is looked up from the protocol."""
+    @pytest.mark.parametrize(
+        ("potential_type", "expected"),
+        [
+            ("pmmcs", 5000.0),
+            ("bmp-harmonic", 4000.0),
+            ("bmp-screened-harmonic", 4000.0),
+            ("bjp", 5000.0),
+            ("shik", 4000.0),
+            ("du/teter", 5000.0),
+            ("yang2026", 4000.0),
+            ("grace", 3500.0),
+            ("mace", 3500.0),
+        ],
+    )
+    def test_default_temperature_high_from_protocol(
+        self, mock_mq: MagicMock, potential_type: str, expected: float
+    ) -> None:
+        """Default melt temperatures are resolved for each protocol, including BMP variants."""
         mock_mq.return_value = self._mock_mq_result()
 
         run_melt_quench(
             structure=Atoms("Si"),
             potential=MagicMock(),
-            potential_type="pmmcs",
+            potential_type=potential_type,
         )
 
         _, kwargs = mock_mq.call_args
-        # Should use DEFAULT_MELT_TEMPERATURES["pmmcs"] or fallback 5000.0
-        assert kwargs["temperature_high"] is not None
+        assert kwargs["temperature_high"] == expected
 
     @pytest.mark.parametrize(("potential_type", "expected"), [("grace", 10**13), ("pmmcs", 10**12)])
     @patch("amorphouspy.pipelines.meltquench.melt_quench_simulation")

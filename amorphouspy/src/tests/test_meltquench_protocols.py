@@ -447,6 +447,22 @@ def test_melt_quench_simulation_grace_default_melt_temperature(monkeypatch, mock
     assert captured[1]["temperature"] == 3500.0
 
 
+@pytest.mark.parametrize("name", ["bmp-harmonic", "bmp-screened-harmonic"])
+def test_melt_quench_simulation_bmp_variant_default_melt_temperature(monkeypatch, mock_structure, name):
+    """BMP aliases use the shared BMP default melt temperature."""
+    captured = []
+
+    def fake_runner(structure, **kwargs):
+        captured.append(kwargs)
+        return structure, {"generic": {}}
+
+    monkeypatch.setattr(mq_module, "_run_lammps_md", fake_runner)
+    potential = pd.DataFrame({"Name": [name], "Config": [["line1"]]})
+    melt_quench_simulation(structure=mock_structure, potential=potential, thermostat="nose_hoover")
+
+    assert captured[1]["temperature"] == 4000.0
+
+
 @pytest.mark.parametrize("name", list(_ALL_PROTOCOLS))
 def test_protocol_pre_equilibrate_false_skips_stage0(name, mock_runner, mock_structure, mock_potential):
     """pre_equilibrate=False skips stage 0 but keeps its None history slot for stable indices."""
