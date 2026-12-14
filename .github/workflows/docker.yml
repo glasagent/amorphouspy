@@ -1,0 +1,44 @@
+name: Docker image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - pixi.toml
+      - pixi.lock
+      - pyproject.toml
+      - .github/workflows/docker.yml
+  pull_request:
+    types: [labeled, opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # Slow (CUDA base image + full environment): on PRs only with the integration label.
+    if: |
+      github.event_name == 'push' ||
+      contains(github.event.pull_request.labels.*.name, 'integration')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space
+        # The CUDA base image plus the full pixi environment exceeds the default runner space.
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: Build image
+        run: docker build -t amorphouspy-api:ci .
+      - name: Smoke test API
+        run: |
+          docker run -d --name api -p 8000:8000 amorphouspy-api:ci
+          for _ in $(seq 60); do
+            if curl -fsS http://localhost:8000/openapi.json > /dev/null; then
+              echo "API is up"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs api
+          exit 1
