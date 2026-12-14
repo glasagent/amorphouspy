@@ -25,7 +25,7 @@ DEFAULT_MELT_TEMPERATURES: dict[str, float] = {
     "bmp": 4000.0,
     "bjp": 5000.0,
     "shik": 4000.0,
-    "du/teter": 5000.0,
+    "du_teter": 5000.0,
     "yang2026": 4000.0,
     "grace": 3500.0,
     "mace": 3500.0,
@@ -36,6 +36,17 @@ DEFAULT_COOLING_RATES: dict[str, float] = {
     "grace": 1e13,
     "mace": 1e13,
 }
+
+
+def protocol_name(potential_name: str) -> str:
+    """Resolve potential variants and legacy names to their melt-quench protocol."""
+    name = potential_name.lower()
+    if name in {"bmp-harmonic", "bmp-screened-harmonic"}:
+        return "bmp"
+    if name in {"du/teter", "du_teter_dbx_generalized"}:
+        return "du_teter"
+    return name
+
 
 # Dump interval (in fs) for the structural-averaging sampling stage.
 # 1000 fs = 1 ps between frames -- well beyond the longest bond-vibration
@@ -722,7 +733,7 @@ PROTOCOL_MAP: dict[str, Callable[..., tuple[Atoms, list[dict | None]]]] = {
     "pmmcs": pmmcs_protocol,
     "bjp": bjp_protocol,
     "shik": shik_protocol,
-    "du/teter": du_teter_protocol,
+    "du_teter": du_teter_protocol,
     "bmp": bmp_protocol,  # Use the same protocol for both BMP variants, which only differ in the harmonic vs. SHRM
     "yang2026": yang2026_protocol,
     "grace": grace_protocol,

@@ -123,6 +123,8 @@ def test_build_temperature_time_plot_uses_default_grace_schedule() -> None:
         ("bjp", 5000.0, 1e12, 4.91),
         ("shik", 4000.0, 1e12, 4.61),
         ("du/teter", 5000.0, 1e12, 6.71),
+        ("du_teter", 5000.0, 1e12, 6.71),
+        ("du_teter_dbx_generalized", 5000.0, 1e12, 6.71),
         ("mace", 3500.0, 1e13, 0.5),
     ],
 )
@@ -143,6 +145,17 @@ def test_build_temperature_time_plot_default_duration_by_protocol(
     assert plot_json is not None
     fig = json.loads(plot_json)
     assert fig["data"][0]["x"][-1] == pytest.approx(duration_ns)
+
+
+def test_shik_default_hold_durations_with_half_femtosecond_timestep() -> None:
+    """SHIK's fixed physical hold times must not shrink with a shorter timestep."""
+    plot_json = build_temperature_time_plot(
+        {"timestep": 0.5, "cooling_rate": 1e12, "temperature_high": 4000.0, "temperature_low": 300.0},
+        potential="shik",
+    )
+    assert plot_json is not None
+    fig = json.loads(plot_json)
+    assert fig["data"][0]["x"][-1] == pytest.approx(4.605)
 
 
 def test_visualization_context_passes_submitted_protocol_and_equilibration_override() -> None:

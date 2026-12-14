@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from amorphouspy.fabrication.meltquench_protocols import protocol_name
+
 from amorphouspy_api.visualization.units import to_celsius
 
 
@@ -17,13 +19,11 @@ def _protocol_segments(
     equilibration_steps: int | None,
 ) -> list[tuple[int, float, float]]:
     """Return each protocol stage as (step count, start temperature, end temperature)."""
-    protocol = potential.lower()
-    if protocol in {"bmp-harmonic", "bmp-screened-harmonic"}:
-        protocol = "bmp"
+    protocol = protocol_name(potential)
 
     segments: list[tuple[int, float, float]] = [(10_000, temperature_high, temperature_high)]
 
-    if protocol in {"pmmcs", "bmp", "du/teter"}:
+    if protocol in {"pmmcs", "bmp", "du_teter"}:
         hold_steps = equilibration_steps if equilibration_steps is not None else 1_000_000
         segments.extend(
             [
@@ -42,9 +42,9 @@ def _protocol_segments(
             ]
         )
     elif protocol == "shik":
-        first_hold = equilibration_steps if equilibration_steps is not None else 100_000
-        melt_hold = equilibration_steps if equilibration_steps is not None else 700_000
-        final_hold = equilibration_steps if equilibration_steps is not None else 100_000
+        first_hold = equilibration_steps if equilibration_steps is not None else int(100_000 / timestep_fs)
+        melt_hold = equilibration_steps if equilibration_steps is not None else int(700_000 / timestep_fs)
+        final_hold = equilibration_steps if equilibration_steps is not None else int(100_000 / timestep_fs)
         segments.extend(
             [
                 (first_hold, temperature_high, temperature_high),

@@ -16,6 +16,7 @@ from amorphouspy.fabrication.meltquench_protocols import (
     DEFAULT_MELT_TEMPERATURES,
     PROTOCOL_MAP,
     MeltQuenchParams,
+    protocol_name,
 )
 from amorphouspy.fabrication.pre_equilibration import DEFAULT_PRE_EQUILIBRATION_SEED
 from amorphouspy.lammps.runner import Thermostat, _run_lammps_md
@@ -93,9 +94,7 @@ def melt_quench_simulation(
 
     """
     seconds_to_femtos = 1e15
-    potential_name = str(potential.loc[0, "Name"]).lower()
-    if potential_name in {"bmp-screened-harmonic", "bmp-harmonic"}:
-        potential_name = "bmp"
+    potential_name = protocol_name(str(potential.loc[0, "Name"]))
 
     if temperature_high is None:
         temperature_high = DEFAULT_MELT_TEMPERATURES.get(potential_name, 5000.0)

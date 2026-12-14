@@ -463,6 +463,25 @@ def test_melt_quench_simulation_bmp_variant_default_melt_temperature(monkeypatch
     assert captured[1]["temperature"] == 4000.0
 
 
+@pytest.mark.parametrize("name", ["du_teter", "du_teter_dbx_generalized", "Du/Teter"])
+def test_melt_quench_simulation_du_teter_name_routing(monkeypatch, mock_structure, name):
+    """Canonical and previously generated names use the Du/Teter melt-quench protocol."""
+    captured = []
+
+    def fake_runner(structure, **kwargs):
+        captured.append(kwargs)
+        return structure, {"generic": {}}
+
+    monkeypatch.setattr(mq_module, "_run_lammps_md", fake_runner)
+    potential = pd.DataFrame({"Name": [name], "Config": [["line1"]]})
+    melt_quench_simulation(structure=mock_structure, potential=potential, thermostat="nose_hoover")
+
+    assert len(captured) == 4
+    assert captured[1]["temperature"] == 5000.0
+    assert captured[1]["n_ionic_steps"] == 1_000_000
+    assert captured[2]["temperature_end"] == 300.0
+
+
 @pytest.mark.parametrize("name", list(_ALL_PROTOCOLS))
 def test_protocol_pre_equilibrate_false_skips_stage0(name, mock_runner, mock_structure, mock_potential):
     """pre_equilibrate=False skips stage 0 but keeps its None history slot for stable indices."""
