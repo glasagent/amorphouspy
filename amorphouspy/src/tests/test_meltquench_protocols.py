@@ -16,6 +16,7 @@ from amorphouspy.fabrication.meltquench_protocols import (
     shik_protocol,
     yang2026_protocol,
 )
+from amorphouspy.lammps.potentials.du_teter_potential import generate_du_teter_potential
 from ase import Atoms
 
 
@@ -479,6 +480,26 @@ def test_melt_quench_simulation_du_teter_name_routing(monkeypatch, mock_structur
     assert len(captured) == 4
     assert captured[1]["temperature"] == 5000.0
     assert captured[1]["n_ionic_steps"] == 1_000_000
+    assert captured[2]["temperature_end"] == 300.0
+
+
+@pytest.mark.parametrize("n4_model", ["dbx", "dbx_generalized"])
+def test_generated_du_teter_variants_run_shared_protocol(monkeypatch, mock_structure, tmp_path, n4_model):
+    """Both generated variants resolve to the Du/Teter melt-quench protocol."""
+    captured = []
+
+    def fake_runner(structure, **kwargs):
+        captured.append(kwargs)
+        return structure, {"generic": {}}
+
+    monkeypatch.setattr(mq_module, "_run_lammps_md", fake_runner)
+    potential = generate_du_teter_potential(
+        {"atoms": [{"element": "Si"}, {"element": "O"}]}, output_dir=tmp_path, n4_model=n4_model
+    )
+    melt_quench_simulation(mock_structure, potential, thermostat="nose_hoover")
+
+    assert len(captured) == 4
+    assert captured[1]["temperature"] == 5000.0
     assert captured[2]["temperature_end"] == 300.0
 
 

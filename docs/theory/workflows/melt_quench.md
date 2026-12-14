@@ -73,10 +73,10 @@ glass = result["structure"]     # Quenched ASE Atoms
 
 Each interatomic potential has an optimized multi-stage protocol that has been validated to produce high-quality glass structures.
 
-The potential-specific protocol is selected automatically by `melt_quench_simulation` based on the potential name. Du/Teter uses the identifier `du_teter`; previously generated potentials named `Du/Teter` remain supported. Pass the potential DataFrame and the correct protocol runs:
+The potential-specific protocol is selected automatically by `melt_quench_simulation` based on the potential name. The Du/Teter variants use `du_teter` and `du_teter_dbx_generalized`; previously generated potentials named `Du/Teter` remain supported. Pass the potential DataFrame and the correct protocol runs:
 
-For Du/Teter potentials, the DataFrame's `Name` is `du_teter` for both variants;
-`Model` records the selected variant (`du_teter` or `du_teter_dbx_generalized`).
+For Du/Teter potentials, both the DataFrame's `Name` and `Model` record the selected
+variant. Both variants use the same melt-quench protocol.
 
 ```python
 from amorphouspy import melt_quench_simulation

@@ -769,8 +769,8 @@ def generate_du_teter_potential(
             R = (sum of all alkaline and earth-alkaline oxides - Al2O3) / cB2O3.
 
     Returns:
-        A DataFrame containing the potential configuration. ``Name`` identifies
-        the shared protocol; ``Model`` identifies the selected DBX variant.
+        A DataFrame containing the potential configuration. Both ``Name`` and
+        ``Model`` identify the selected DBX variant.
     """
     out_dir = Path(output_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -837,11 +837,12 @@ def generate_du_teter_potential(
     lines.append("thermo_modify flush no\n")
     lines.append("thermo 100\n")
 
+    model_name = "du_teter" if n4_model == "dbx" else "du_teter_dbx_generalized"
     return pd.DataFrame(
         {
-            "Name": ["du_teter"],
+            "Name": [model_name],
             "Filename": [""],
-            "Model": ["du_teter" if n4_model == "dbx" else "du_teter_dbx_generalized"],
+            "Model": [model_name],
             "Species": [species],
             "Config": [lines],
         }
