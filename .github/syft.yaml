@@ -1,0 +1,5 @@
+# Lockfiles that jupyterlab ships for rebuilding extensions; the bundled
+# JavaScript is prebuilt and these dependencies are never installed.
+exclude:
+  - "**/site-packages/jupyterlab/staging/**"
+  - "**/site-packages/jupyterlab/tests/**"

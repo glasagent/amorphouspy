@@ -1,0 +1,7 @@
+ignore:
+  # syft reads a stale version string from conda's gcc driver binary; the
+  # installed compiler version is in its path (libexec/gcc/<target>/<version>).
+  - package:
+      name: gcc
+      version: 4.8.5
+      type: binary
