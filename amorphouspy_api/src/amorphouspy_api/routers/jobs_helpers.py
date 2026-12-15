@@ -15,7 +15,7 @@ from ase.data import chemical_symbols
 
 from amorphouspy_api.config import MELTQUENCH_PROJECT_DIR
 from amorphouspy_api.database import get_job_store
-from amorphouspy_api.executor import ended_queue_id, get_executor, get_future_from_cache
+from amorphouspy_api.executor import ended_queue_id, fail_step, get_executor, get_future_from_cache
 from amorphouspy_api.models import (
     JobProgress,
     JobSubmission,
@@ -358,8 +358,8 @@ def _probe_step_caches(
     """Probe per-step caches and return (progress, partial_results, has_failure, errors).
 
     With *active_queue_ids* (the Slurm jobs that can still run), a step that looks
-    running but whose queue job has ended without output is reported failed
-    instead of running forever (see :func:`~amorphouspy_api.executor.ended_queue_id`).
+    running but whose queue job has ended without output is failed in the cache
+    (see :func:`~amorphouspy_api.executor.fail_step`) instead of running forever.
     """
     cache_dir = str(MELTQUENCH_PROJECT_DIR)
     progress: dict[str, str] = {}
@@ -377,11 +377,7 @@ def _probe_step_caches(
             input_file = MELTQUENCH_PROJECT_DIR / f"{request_hash}_{step_name}_i.h5"
             queue_id = ended_queue_id(input_file, active_queue_ids)
             if queue_id is not None:
-                status = "failed"
-                error = (
-                    f"Queue job {queue_id} ended without producing output "
-                    "(cancelled, timed out or crashed); resubmit with rerun=failed."
-                )
+                status, error = "failed", fail_step(input_file, queue_id)
         spec = REGISTRY.get(step_name)
         dependency = spec.depends_on if spec else None
         predecessor_done = dependency is None or progress.get(dependency) == "completed"
