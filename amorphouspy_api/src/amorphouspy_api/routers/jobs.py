@@ -119,6 +119,35 @@ def _clear_executor_cache(request_hash: str, *, failed_only: bool = False) -> No
             i_file.unlink(missing_ok=True)
 
 
+def _remove_stuck_inputs(request_hash: str) -> None:
+    """Cancel queue jobs stuck on a failed dependency and delete their ``_i.h5``, so executorlib resubmits them.
+
+    Slurm keeps a job whose dependency failed pending forever (reason
+    ``DependencyNeverSatisfied``). executorlib sees it as pending and would wait
+    for it instead of submitting the step again with the resubmitted dependency.
+    The reconciler may miss these jobs, because Slurm only sets the reason after
+    the dependency failed. Only acts on SLURM and skips everything if ``squeue``
+    fails.
+    """
+    import subprocess
+
+    from amorphouspy_api.config import MELTQUENCH_PROJECT_DIR
+    from amorphouspy_api.executor import NEVER_SATISFIED, _is_slurm, pending_queue_id, queued_jobs
+
+    if not _is_slurm():
+        return
+    jobs = queued_jobs()
+    if jobs is None:
+        return
+    for f in sorted(Path(MELTQUENCH_PROJECT_DIR).glob(f"{request_hash}*_i.h5")):
+        queue_id = pending_queue_id(f)
+        if queue_id is None or jobs.get(queue_id) != NEVER_SATISFIED:
+            continue
+        subprocess.run(["scancel", str(queue_id)], capture_output=True, check=False)  # noqa: S603, S607
+        logger.info("Removing input file %s of queue job %d stuck on a failed dependency", f.name, queue_id)
+        f.unlink(missing_ok=True)
+
+
 def _strip_stale_queue_id(cache_file: Path) -> None:
     """Delete the stored SLURM ``queue_id`` from a kept cache output file.
 
@@ -321,6 +350,7 @@ def submit_job(
         _clear_executor_cache(req_hash)
     elif rerun is RerunMode.FAILED:
         _clear_executor_cache(req_hash, failed_only=True)
+    _remove_stuck_inputs(req_hash)
 
     # Create new job record
     job_id = str(uuid4())

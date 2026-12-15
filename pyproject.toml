@@ -29,7 +29,7 @@ dependencies = [
 
 [project.optional-dependencies]
 api = [
-  "executorlib>=1.10",
+  "executorlib>=1.11.2",
   "pysqa",
   "uvicorn",
   "fastapi",
@@ -37,7 +37,7 @@ api = [
   "sqlalchemy",
   "jinja2",
 ]
-executorlib = ["executorlib>=1.10"]
+executorlib = ["executorlib>=1.11.2"]
 
 [tool.hatch.build.targets.wheel]
 packages = [

@@ -124,6 +124,107 @@ def _is_slurm() -> bool:
     return os.environ.get("EXECUTOR_TYPE", "test").lower() == "slurm"
 
 
+NEVER_SATISFIED = "DependencyNeverSatisfied"
+
+
+def queued_jobs() -> dict[int, str] | None:
+    """Return the Slurm jobs that are still queued, mapped to their pending reason.
+
+    Without ``kill_invalid_depend``, Slurm keeps a job whose dependency failed
+    pending forever with reason ``DependencyNeverSatisfied``; pysqa reports it as
+    "pending", so executorlib waits for it instead of resubmitting.
+
+    Returns:
+        ``{job_id: reason}``, or ``None`` when ``squeue`` is unavailable or fails,
+        so callers can skip any clean-up rather than mistake every job for ended.
+    """
+    import subprocess
+
+    try:
+        out = subprocess.run(
+            ["squeue", "--noheader", "--format=%A %r"],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=60,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        logger.warning("squeue failed; not checking for ended queue jobs", exc_info=True)
+        return None
+    jobs: dict[int, str] = {}
+    for line in out.splitlines():
+        job_id, _, reason = line.strip().partition(" ")
+        if job_id.isdigit():
+            jobs[int(job_id)] = reason.strip()
+    return jobs
+
+
+def active_queue_ids(jobs: dict[int, str]) -> set[int]:
+    """Ids of the queued jobs from :func:`queued_jobs` that can still run."""
+    return {job_id for job_id, reason in jobs.items() if reason != NEVER_SATISFIED}
+
+
+def pending_queue_id(input_file: Path) -> int | None:
+    """Return the queue id recorded in an executorlib ``_i.h5`` of a step that has no output yet."""
+    from executorlib.standalone.hdf import get_queue_id
+
+    if input_file.with_name(input_file.name.removesuffix("_i.h5") + "_o.h5").exists():
+        return None
+    try:
+        queue_id = get_queue_id(file_name=str(input_file))
+    except Exception:
+        logger.debug("Could not read queue id from %s", input_file.name)
+        return None
+    return None if queue_id is None else int(queue_id)
+
+
+def ended_queue_id(input_file: Path, active: set[int]) -> int | None:
+    """Return the queue id of an executorlib ``_i.h5`` whose job ended without output.
+
+    Nothing polls a step after the API's executor has shut down, so a step whose
+    job was cancelled, timed out or crashed before writing output would stay
+    "running" forever.
+
+    Args:
+        input_file: The step's ``<key>_i.h5``.
+        active: Ids from :func:`active_queue_ids`.
+
+    Returns:
+        The ended job's id, or ``None`` if the step has output, has no recorded
+        job, or its job can still run.
+    """
+    queue_id = pending_queue_id(input_file)
+    if queue_id is None or queue_id in active:
+        return None
+    return queue_id
+
+
+def fail_step(input_file: Path, queue_id: int) -> str:
+    """Cancel a dead step's queue job and store the failure as the step's output.
+
+    The error is written to ``<key>_o.h5`` the way executorlib stores a failed
+    submission, so the step is reported failed and only ``rerun=failed`` (which
+    removes failed outputs) resubmits it; executorlib would otherwise resubmit it
+    on any later submission of the same job.
+
+    Returns:
+        The error message.
+    """
+    import subprocess
+
+    from executorlib.standalone.hdf import dump
+
+    message = (
+        f"Queue job {queue_id} ended without producing output (cancelled, timed out or crashed); "
+        "resubmit with rerun=failed."
+    )
+    # A no-op for ended jobs; removes jobs pending forever on a failed dependency.
+    subprocess.run(["scancel", str(queue_id)], capture_output=True, check=False)  # noqa: S603, S607
+    dump(file_name=str(input_file), data_dict={"error": RuntimeError(message)})
+    input_file.rename(input_file.with_name(input_file.name.removesuffix("_i.h5") + "_o.h5"))
+    return message
+
+
 def get_base_resource_dict() -> dict[str, Any]:
     """Get base resource dictionary shared by all steps.
 

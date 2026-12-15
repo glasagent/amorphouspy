@@ -38,16 +38,20 @@ def reconcile_once() -> int:
         Number of running jobs that were checked.
     """
     from amorphouspy_api.database import get_job_store
+    from amorphouspy_api.executor import _is_slurm, active_queue_ids, queued_jobs
     from amorphouspy_api.routers.jobs_helpers import refresh_job_from_cache
 
     store = get_job_store()
     job_ids = store.running_job_ids()
+    # Queried before the cache is read, so a job that finishes in between already has its output on disk.
+    jobs = queued_jobs() if job_ids and _is_slurm() else None
+    active = None if jobs is None else active_queue_ids(jobs)
     for job_id in job_ids:
         job = store.get_job(job_id)
         if job is None or job.status != "running":
             continue
         try:
-            refresh_job_from_cache(job)
+            refresh_job_from_cache(job, active)
         except Exception:
             logger.exception("Reconciling job %s failed", job_id)
     return len(job_ids)

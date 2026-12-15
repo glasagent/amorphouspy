@@ -409,7 +409,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.2-pyh5ded981_0.conda
       - pypi: ./
       - pypi: https://files.pythonhosted.org/packages/13/c2/62015187d0e986dafc530ea4df390fce3d3379c744959148806668d40ab9/pydantic_core-2.50.5-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
-      - pypi: https://files.pythonhosted.org/packages/20/30/08e57204761d2322e2249d66c4ab16738ff217538b5f2d5e5a22e27355ec/executorlib-1.11.1-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/1f/6b/72c16890a9aee6fbeb2ac493cc2ec5140bb319a70aae7a52aad7f161a431/executorlib-1.11.2-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/20/d7/4a2878f128df729db3ca04e71bfce26405cc2e0c9ebe19c592feeb4c61b9/mcp-2.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/28/28/4709ae7156a1326a9530d8a51632a3369d42392588929969b1d0aa221ff5/mkdocs_swagger_ui_tag-0.8.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/2c/70/ae410e123c9dbc9123bcaa9065ad6aab0e7b3fc9ebb25a94dd74f302b9d3/pysqa-1.2.0-py3-none-any.whl
@@ -803,7 +803,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-64/zstd-1.5.7-hbc1a06c_7.conda
       - pypi: ./
       - pypi: https://files.pythonhosted.org/packages/1d/b2/f7d6a749946b0e032f322f2fa8088084717b5a1aa75432bd9496f2f58518/sqlalchemy-2.1.10-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/20/30/08e57204761d2322e2249d66c4ab16738ff217538b5f2d5e5a22e27355ec/executorlib-1.11.1-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/1f/6b/72c16890a9aee6fbeb2ac493cc2ec5140bb319a70aae7a52aad7f161a431/executorlib-1.11.2-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/20/d7/4a2878f128df729db3ca04e71bfce26405cc2e0c9ebe19c592feeb4c61b9/mcp-2.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/28/28/4709ae7156a1326a9530d8a51632a3369d42392588929969b1d0aa221ff5/mkdocs_swagger_ui_tag-0.8.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/2c/70/ae410e123c9dbc9123bcaa9065ad6aab0e7b3fc9ebb25a94dd74f302b9d3/pysqa-1.2.0-py3-none-any.whl
@@ -1196,7 +1196,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-ng-2.3.3-h31dac16_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hf451053_7.conda
       - pypi: ./
-      - pypi: https://files.pythonhosted.org/packages/20/30/08e57204761d2322e2249d66c4ab16738ff217538b5f2d5e5a22e27355ec/executorlib-1.11.1-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/1f/6b/72c16890a9aee6fbeb2ac493cc2ec5140bb319a70aae7a52aad7f161a431/executorlib-1.11.2-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/20/d7/4a2878f128df729db3ca04e71bfce26405cc2e0c9ebe19c592feeb4c61b9/mcp-2.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/28/28/4709ae7156a1326a9530d8a51632a3369d42392588929969b1d0aa221ff5/mkdocs_swagger_ui_tag-0.8.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/2c/70/ae410e123c9dbc9123bcaa9065ad6aab0e7b3fc9ebb25a94dd74f302b9d3/pysqa-1.2.0-py3-none-any.whl
@@ -1591,7 +1591,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.2-pyh5ded981_0.conda
       - pypi: ./
       - pypi: https://files.pythonhosted.org/packages/13/c2/62015187d0e986dafc530ea4df390fce3d3379c744959148806668d40ab9/pydantic_core-2.50.5-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
-      - pypi: https://files.pythonhosted.org/packages/20/30/08e57204761d2322e2249d66c4ab16738ff217538b5f2d5e5a22e27355ec/executorlib-1.11.1-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/1f/6b/72c16890a9aee6fbeb2ac493cc2ec5140bb319a70aae7a52aad7f161a431/executorlib-1.11.2-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/20/d7/4a2878f128df729db3ca04e71bfce26405cc2e0c9ebe19c592feeb4c61b9/mcp-2.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/28/28/4709ae7156a1326a9530d8a51632a3369d42392588929969b1d0aa221ff5/mkdocs_swagger_ui_tag-0.8.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/2c/70/ae410e123c9dbc9123bcaa9065ad6aab0e7b3fc9ebb25a94dd74f302b9d3/pysqa-1.2.0-py3-none-any.whl
@@ -1965,7 +1965,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-64/zstd-1.5.7-hbc1a06c_7.conda
       - pypi: ./
       - pypi: https://files.pythonhosted.org/packages/1d/b2/f7d6a749946b0e032f322f2fa8088084717b5a1aa75432bd9496f2f58518/sqlalchemy-2.1.10-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/20/30/08e57204761d2322e2249d66c4ab16738ff217538b5f2d5e5a22e27355ec/executorlib-1.11.1-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/1f/6b/72c16890a9aee6fbeb2ac493cc2ec5140bb319a70aae7a52aad7f161a431/executorlib-1.11.2-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/20/d7/4a2878f128df729db3ca04e71bfce26405cc2e0c9ebe19c592feeb4c61b9/mcp-2.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/28/28/4709ae7156a1326a9530d8a51632a3369d42392588929969b1d0aa221ff5/mkdocs_swagger_ui_tag-0.8.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/2c/70/ae410e123c9dbc9123bcaa9065ad6aab0e7b3fc9ebb25a94dd74f302b9d3/pysqa-1.2.0-py3-none-any.whl
@@ -2338,7 +2338,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-ng-2.3.3-h31dac16_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hf451053_7.conda
       - pypi: ./
-      - pypi: https://files.pythonhosted.org/packages/20/30/08e57204761d2322e2249d66c4ab16738ff217538b5f2d5e5a22e27355ec/executorlib-1.11.1-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/1f/6b/72c16890a9aee6fbeb2ac493cc2ec5140bb319a70aae7a52aad7f161a431/executorlib-1.11.2-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/20/d7/4a2878f128df729db3ca04e71bfce26405cc2e0c9ebe19c592feeb4c61b9/mcp-2.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/28/28/4709ae7156a1326a9530d8a51632a3369d42392588929969b1d0aa221ff5/mkdocs_swagger_ui_tag-0.8.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/2c/70/ae410e123c9dbc9123bcaa9065ad6aab0e7b3fc9ebb25a94dd74f302b9d3/pysqa-1.2.0-py3-none-any.whl
@@ -14389,14 +14389,14 @@ packages:
   - pymatgen
   - pymcubes
   - scipy
-  - executorlib>=1.10 ; extra == 'api'
+  - executorlib>=1.11.2 ; extra == 'api'
   - pysqa ; extra == 'api'
   - uvicorn ; extra == 'api'
   - fastapi ; extra == 'api'
   - mcp>=2.0 ; extra == 'api'
   - sqlalchemy ; extra == 'api'
   - jinja2 ; extra == 'api'
-  - executorlib>=1.10 ; extra == 'executorlib'
+  - executorlib>=1.11.2 ; extra == 'executorlib'
   requires_python: '>=3.12'
 - pypi: https://files.pythonhosted.org/packages/13/c2/62015187d0e986dafc530ea4df390fce3d3379c744959148806668d40ab9/pydantic_core-2.50.5-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
   name: pydantic-core
@@ -14444,15 +14444,15 @@ packages:
   - aiosqlite ; extra == 'aiosqlite'
   - sqlcipher3-binary ; extra == 'sqlcipher'
   requires_python: '>=3.11'
-- pypi: https://files.pythonhosted.org/packages/20/30/08e57204761d2322e2249d66c4ab16738ff217538b5f2d5e5a22e27355ec/executorlib-1.11.1-py3-none-any.whl
+- pypi: https://files.pythonhosted.org/packages/1f/6b/72c16890a9aee6fbeb2ac493cc2ec5140bb319a70aae7a52aad7f161a431/executorlib-1.11.2-py3-none-any.whl
   name: executorlib
-  version: 1.11.1
-  sha256: 2de68bf15ca6aba27b09fa584ca98526a374b41965f1bd514dd1651a3e950f40
+  version: 1.11.2
+  sha256: 1d9379a3afa8349f32ca91453375cc5369cd3c1c08f20af944e33d23b9a901f9
   requires_dist:
   - cloudpickle>=2.2.1,<3.2.0
   - pyzmq>=25.1.2,<27.4.0
   - h5py>=3.10.0,<3.17.0 ; extra == 'all'
-  - ipython>=8.21.0,<9.19.0 ; extra == 'all'
+  - ipython>=8.21.0,<9.20.0 ; extra == 'all'
   - mpi4py>=3.1.6,<4.2.0 ; extra == 'all'
   - networkx>=2.8.8,<3.8.0 ; extra == 'all'
   - pydantic>=2.5.3,<2.15.0 ; extra == 'all'
@@ -14461,9 +14461,15 @@ packages:
   - h5py>=3.10.0,<3.17.0 ; extra == 'cache'
   - h5py>=3.10.0,<3.17.0 ; extra == 'cluster'
   - pysqa==1.2.0 ; extra == 'cluster'
+  - jupyter-book==1.0.0 ; extra == 'docs'
+  - myst-parser ; extra == 'docs'
+  - nbsphinx ; extra == 'docs'
+  - sphinx ; extra == 'docs'
+  - sphinx-rtd-theme ; extra == 'docs'
+  - sphinxcontrib-mermaid ; extra == 'docs'
   - networkx>=2.8.8,<3.8.0 ; extra == 'graph'
   - pygraphviz>=1.12,<2.1.0 ; extra == 'graph'
-  - ipython>=8.21.0,<9.19.0 ; extra == 'graphnotebook'
+  - ipython>=8.21.0,<9.20.0 ; extra == 'graphnotebook'
   - networkx>=2.8.8,<3.8.0 ; extra == 'graphnotebook'
   - pygraphviz>=1.12,<2.1.0 ; extra == 'graphnotebook'
   - mpi4py>=3.1.6,<4.2.0 ; extra == 'mpi'
