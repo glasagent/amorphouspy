@@ -228,17 +228,12 @@ class StructureAnalysis(BaseModel):
     n_averaging_frames: int = Field(
         default=100,
         ge=1,
-        description="Number of frames to collect in the separate post-quench NVT sampling run; 1 analyzes only the final quenched structure without extra MD",
+        description="Frames averaged from an extra post-quench NVT run; 1 = final quenched structure only, no extra MD",
     )
     n_jobs: int | None = Field(
         default=None,
         ge=1,
-        description=(
-            "Number of worker processes for frame-averaged structural post-processing. "
-            "If omitted, it is auto-selected from roughly half of the resolved "
-            "LAMMPS core count and capped by n_averaging_frames + 1 "
-            "(+1 accounts for frame 0)."
-        ),
+        description="Worker processes for frame averaging; None = about half the LAMMPS cores, at most n_averaging_frames + 1",
     )
 
 
@@ -254,8 +249,7 @@ class ViscosityAnalysis(BaseModel):
     type: Literal["viscosity"] = "viscosity"
     temperatures: list[float] = Field(default=[1500, 2000, 2500], description="Simulation temperatures in K")
     timestep: float | None = Field(
-        default=None,
-        description="MD timestep in fs for the viscosity production run; None = 0.5 fs if the composition contains H, else 1.0 fs",
+        default=None, description="MD timestep in fs; None = 0.5 fs if the composition contains H, else 1.0 fs"
     )
     n_timesteps: int = Field(
         default=10_000_000,
@@ -265,7 +259,7 @@ class ViscosityAnalysis(BaseModel):
     n_print_thermo: int | None = Field(default=1, description="Thermodynamic output frequency in steps")
     max_lag: int | None = Field(
         default=1_000_000,
-        description="Maximum correlation lag (steps) for Green-Kubo post-processing; None uses full trajectory",
+        description="Max Green-Kubo correlation lag in steps; None = full trajectory",
     )
 
 
@@ -278,7 +272,7 @@ class ElasticAnalysis(BaseModel):
 
     type: Literal["elastic"] = "elastic"
     temperature: float = Field(default=300.0, description="Simulation temperature in K")
-    pressure: float | None = Field(default=None, description="Pressure in GPa; None = NVT")
+    pressure: float | None = Field(default=None, description="Pressure in GPa; unset = NVT")
     timestep: float | None = Field(
         default=None, description="MD timestep in fs; None = 0.5 fs if the composition contains H, else 1.0 fs"
     )
@@ -306,44 +300,27 @@ class VdosAnalysis(BaseModel):
     timestep: float | None = Field(
         default=None, description="MD timestep in fs; None = 0.5 fs if the composition contains H, else 1.0 fs"
     )
-    thermostat: Literal["nose_hoover", "langevin"] = Field(
-        default="nose_hoover", description="Thermostat of the NVT equilibration stage"
-    )
-    equilibration_steps: int = Field(default=100_000, ge=0, description="NVT equilibration steps before production")
-    production_ps: float = Field(default=200.0, gt=0, description="Total NVE production in ps; a multiple of block_ps")
-    block_ps: float = Field(
-        default=10.0, gt=0, description="Length of one NVE block in ps; sets the frequency resolution 1/block_ps THz"
-    )
+    thermostat: Literal["nose_hoover", "langevin"] = Field(default="nose_hoover", description="NVT thermostat")
+    equilibration_steps: int = Field(default=100_000, ge=0, description="NVT equilibration steps")
+    production_ps: float = Field(default=200.0, gt=0, description="Total NVE production in ps; multiple of block_ps")
+    block_ps: float = Field(default=10.0, gt=0, description="NVE block length in ps; resolution = 1/block_ps THz")
     dump_every: int = Field(
-        default=5,
-        ge=1,
-        description="Velocity sampling interval in MD steps; the Nyquist frequency is 1/(2 · timestep · dump_every)",
+        default=5, ge=1, description="Velocity sampling interval in steps; Nyquist = 1/(2·timestep·dump_every)"
     )
-    boson_peak_range_thz: tuple[float, float] = Field(
-        default=(0.5, 5.0), description="Frequency range in THz searched for the boson peak of g(nu)/nu^2"
-    )
+    boson_peak_range_thz: tuple[float, float] = Field(default=(0.5, 5.0), description="Boson peak search range in THz")
     thermo_temperatures: list[float] = Field(
         default_factory=lambda: [float(t) for t in range(0, 1525, 25)],
-        description="Temperatures in K for the harmonic vibrational thermodynamics (Cv, S, U, F)",
+        description="Temperatures in K for harmonic thermodynamics (Cv, S, U, F)",
     )
     infrared: bool | None = Field(
-        default=None,
-        description=(
-            "Compute the infrared dielectric response from the charge current; "
-            "None = only if the potential defines fixed charges"
-        ),
+        default=None, description="Compute infrared response; unset = only for fixed-charge potentials"
     )
-    eps_inf: float = Field(
-        default=1.0, gt=0, description="High-frequency dielectric constant ε∞ of the infrared response"
-    )
-    seed: int = Field(default=12345, ge=0, description="Random seed for the initial velocities")
+    eps_inf: float = Field(default=1.0, gt=0, description="High-frequency dielectric constant ε∞ for infrared")
+    seed: int = Field(default=12345, ge=0, description="Random seed for initial velocities")
     atom_bin_thz: float | None = Field(
         default=0.5,
         gt=0,
-        description=(
-            "Width in THz of the frequency bands in which every atom's share of the VDOS is stored, for the "
-            "per-atom view of the results page; at least 1/block_ps. None skips it."
-        ),
+        description="Band width in THz for per-atom VDOS shares (results page); >= 1/block_ps; None skips it",
     )
 
     @model_validator(mode="after")
@@ -384,20 +361,9 @@ class CTEFluctuations(_CTEBase):
 
     method: Literal["fluctuations"] = "fluctuations"
     temperature: float = Field(default=300.0, description="Simulation temperature in K")
-    min_production_runs: int = Field(
-        default=2,
-        ge=2,
-        description="Minimum production runs before convergence check",
-    )
-    max_production_runs: int = Field(
-        default=25,
-        ge=3,
-        description="Maximum production runs",
-    )
-    cte_uncertainty_criterion: float = Field(
-        default=1e-6,
-        description="Convergence criterion for linear CTE uncertainty in 1/K",
-    )
+    min_production_runs: int = Field(default=2, ge=2, description="Min production runs before convergence check")
+    max_production_runs: int = Field(default=25, ge=3, description="Max production runs")
+    cte_uncertainty_criterion: float = Field(default=1e-6, description="Target linear CTE uncertainty in 1/K")
 
 
 class CTETemperatureScan(_CTEBase):
@@ -479,66 +445,42 @@ class MeltQuenchParams(BaseModel):
 
     melt_temperature: float | None = Field(
         default=None,
-        description="Melt temperature in K; None = protocol default",
+        description="Melt temperature in K; unset = protocol default",
     )
     quench_rate: float | None = Field(
         default=None,
-        description="Quench rate in K/s; None = protocol default (1e13 for grace and mace, 1e12 otherwise)",
+        description="Quench rate in K/s; unset = protocol default (1e13 for grace and mace, 1e12 otherwise)",
     )
     n_atoms: int = Field(default=6000, description="Number of atoms")
     cores: int | None = Field(
         default=None,
         ge=1,
-        description=(
-            "Number of MPI cores per LAMMPS simulation. If omitted, the server "
-            "auto-selects based on the potential's minimum atoms-per-core, "
-            "capped at LAMMPS_MAX_CORES. The resolved value is recorded in the "
-            "job settings."
-        ),
+        description="MPI cores per LAMMPS run; None = auto from atoms per core, capped at LAMMPS_MAX_CORES",
     )
     timestep: float | None = Field(
         default=None, description="MD timestep in fs; None = 0.5 fs if the composition contains H, else 1.0 fs"
     )
-    n_dump: int | None = Field(
-        default=None,
-        description="Sampling interval for structure dumping expressed in MD steps; If None defaults to the final step only.",
-    )
+    n_dump: int | None = Field(default=None, description="Structure dump interval in steps; None = final step only")
     n_print_thermo: int | None = Field(
-        default=100,
-        description="Output interval for thermodynamic data in MD steps; None uses trajectory dump frequency.",
+        default=100, description="Thermo output interval in steps; None = same as n_dump"
     )
     melt_quench_trajectory_storage_mode: MeltQuenchTrajectoryStorageMode = Field(
         default=MeltQuenchTrajectoryStorageMode.LAST_FRAME_ALL_DATA,
         description=(
-            "Controls how melt-quench simulation_history is persisted: "
-            "for the melt-quench workflow, the selected mode is applied independently to each "
-            "stage entry in the stage-wise simulation_history list; "
-            "'all_frames_all_data' keeps full trajectories; "
-            "'all_frames_drop_velocities_and_forces' removes per-frame 'forces' and 'velocities'; "
-            "'last_frame_all_data' reduces these keys to their final entry per stage when present: "
-            "natoms, cells, indices, forces, velocities, unwrapped_positions, positions; "
-            "'last_frame_drop_velocities_and_forces' first removes per-frame 'forces' and 'velocities', then applies the same per-stage key reduction."
+            "Per-stage storage of melt-quench history: all frames or last frame only, "
+            "optionally without velocities and forces"
         ),
     )
     structural_analysis_trajectory_storage_mode: StructuralAnalysisTrajectoryStorageMode = Field(
         default=StructuralAnalysisTrajectoryStorageMode.LAST_FRAME_ALL_DATA,
         description=(
-            "Controls how structural-analysis NVT sampling_history is persisted when n_averaging_frames > 1: "
-            "'no_dump_data' stores no dump-related sampling_history at all; "
-            "'all_frames_all_data' keeps full trajectories; "
-            "'all_frames_drop_velocities_and_forces' removes per-frame 'forces' and 'velocities'; "
-            "'last_frame_all_data' reduces these keys to their final entry per stage when present: "
-            "natoms, cells, indices, forces, velocities, unwrapped_positions, positions; "
-            "'last_frame_drop_velocities_and_forces' first removes per-frame 'forces' and 'velocities', then applies the same per-stage key reduction."
+            "Storage of the structure-analysis NVT sampling history (n_averaging_frames > 1): "
+            "none, all frames or last frame only, optionally without velocities and forces"
         ),
     )
-    equilibration_steps: int | None = Field(
-        default=None,
-        description="Equilibration steps override; None = protocol default",
-    )
+    equilibration_steps: int | None = Field(default=None, description="Equilibration steps; unset = protocol default")
     target_density: float | None = Field(
-        default=None,
-        description="Target density in g/cm³ for initial structure generation. If None, estimated from Fluegel's empirical model.",
+        default=None, description="Initial density in g/cm³; unset = Fluegel model estimate"
     )
     structure_seed: int = Field(
         default=42,
@@ -558,11 +500,7 @@ class PotentialConfig(BaseModel):
 
     use_three_body: bool = Field(
         default=False,
-        description=(
-            "For du_teter potential: include Stillinger-Weber three-body terms "
-            "for O-P-O / P-O-P interactions (requires P in composition). "
-            "No effect for other potentials."
-        ),
+        description="du_teter only: add Stillinger-Weber O-P-O / P-O-P three-body terms (needs P2O5)",
     )
 
 
@@ -623,12 +561,9 @@ class JobSubmission(BaseModel):
     )
     electrostatics: ElectrostaticsParams = Field(
         default_factory=ElectrostaticsParams,
-        description="Coulomb solver and cutoff settings. Defaults to DSF with potential-specific parameters.",
+        description="Coulomb solver settings; default DSF with potential-specific parameters",
     )
-    tags: list[str] = Field(
-        default_factory=list,
-        description=("User-defined tags for labelling or grouping jobs (e.g. project names, batch identifiers)."),
-    )
+    tags: list[str] = Field(default_factory=list, description="Free-form labels for grouping jobs")
 
     @model_validator(mode="after")
     def validate_potential_config(self) -> "JobSubmission":

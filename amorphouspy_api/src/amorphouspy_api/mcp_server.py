@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import functools
 import inspect
+import json
 from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException
@@ -114,15 +115,101 @@ def register_tools() -> None:
     ]:
         mcp.add_tool(_offload_sync(fn))
 
-    # Strip auto-generated 'title' fields from MCP tool schemas.
-    # Pydantic titles duplicate the field/class name and waste LLM tokens.
     for tool in mcp._tool_manager._tools.values():
-        _strip_titles(tool.parameters)
+        _compact_schema(tool.parameters)
 
 
 # ---------------------------------------------------------------------------
 # Schema helpers — reduce MCP tool token cost
 # ---------------------------------------------------------------------------
+
+# Expert settings with sensible server defaults. They are hidden from the
+# model-facing MCP schema only; the REST API and argument validation still
+# accept them.
+MCP_HIDDEN_FIELDS = frozenset(
+    {
+        "cores",
+        "n_jobs",
+        "timestep",
+        "n_dump",
+        "n_print_thermo",
+        "melt_quench_trajectory_storage_mode",
+        "structural_analysis_trajectory_storage_mode",
+    }
+)
+
+
+def _compact_schema(schema: dict) -> None:
+    """Shrink a tool input schema in-place without changing accepted arguments."""
+    _strip_titles(schema)
+    _hide_fields(schema)
+    _collapse_nullable(schema)
+    for definition in schema.get("$defs", {}).values():
+        _shorten_docstring(definition)
+    _prune_unused_defs(schema)
+
+
+def _hide_fields(obj: dict | list) -> None:
+    """Remove :data:`MCP_HIDDEN_FIELDS` from every ``properties`` mapping."""
+    if isinstance(obj, dict):
+        props = obj.get("properties")
+        if isinstance(props, dict):
+            for name in MCP_HIDDEN_FIELDS & props.keys():
+                del props[name]
+            if "required" in obj:
+                obj["required"] = [r for r in obj["required"] if r not in MCP_HIDDEN_FIELDS]
+        for v in obj.values():
+            _hide_fields(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            _hide_fields(v)
+
+
+def _collapse_nullable(obj: dict | list) -> None:
+    """Replace ``anyOf: [X, null], default: null`` by plain ``X``.
+
+    Only applied when the default is ``null`` so omitting the field keeps the
+    same meaning. Fields whose ``None`` differs from their default keep the
+    explicit null branch.
+    """
+    if isinstance(obj, dict):
+        any_of = obj.get("anyOf")
+        if isinstance(any_of, list) and {"type": "null"} in any_of and obj.get("default", None) is None:
+            rest = [s for s in any_of if s != {"type": "null"}]
+            obj.pop("default", None)
+            if len(rest) == 1 and not (rest[0].keys() & obj.keys() - {"anyOf"}):
+                del obj["anyOf"]
+                obj.update(rest[0])
+            else:
+                obj["anyOf"] = rest
+        for v in obj.values():
+            _collapse_nullable(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            _collapse_nullable(v)
+
+
+def _shorten_docstring(definition: dict) -> None:
+    """Keep only the summary paragraph of a model docstring used as description."""
+    desc = definition.get("description")
+    if isinstance(desc, str):
+        definition["description"] = desc.split("\n\n", 1)[0].replace("\n", " ").strip()
+
+
+def _prune_unused_defs(schema: dict) -> None:
+    """Drop ``$defs`` entries that are no longer referenced (e.g. hidden enums)."""
+    defs = schema.get("$defs")
+    if not defs:
+        return
+    while True:
+        text = json.dumps({k: v for k, v in schema.items() if k != "$defs"}) + json.dumps(defs)
+        unused = [name for name in defs if f'"#/$defs/{name}"' not in text]
+        if not unused:
+            break
+        for name in unused:
+            del defs[name]
+    if not defs:
+        del schema["$defs"]
 
 
 def _strip_titles(obj: dict | list) -> None:

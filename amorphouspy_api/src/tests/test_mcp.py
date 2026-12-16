@@ -62,6 +62,33 @@ def test_mcp_tools_are_all_async() -> None:
     )
 
 
+def test_mcp_submit_job_schema_is_compact() -> None:
+    """submit_job schema drops null wrappers, expert fields and docstring bodies."""
+    schema = mcp._tool_manager._tools["submit_job"].parameters
+    defs = schema["$defs"]
+    melt_quench = defs["MeltQuenchParams"]["properties"]
+    assert melt_quench["melt_temperature"] == {
+        "description": melt_quench["melt_temperature"]["description"],
+        "type": "number",
+    }
+    assert "cores" not in melt_quench
+    assert "melt_quench_trajectory_storage_mode" not in melt_quench
+    assert "MeltQuenchTrajectoryStorageMode" not in defs
+    assert "timestep" not in defs["VdosAnalysis"]["properties"]
+    # A None that differs from the default must stay expressible.
+    assert {"type": "null"} in defs["ViscosityAnalysis"]["properties"]["max_lag"]["anyOf"]
+    assert defs["Composition"]["description"] == "Oxide glass composition (mol%)."
+
+
+def test_mcp_submit_job_accepts_hidden_fields() -> None:
+    """Fields hidden from the schema are still validated and accepted."""
+    tool = mcp._tool_manager._tools["submit_job"]
+    model = tool.fn_metadata.arg_model.model_validate(
+        {"submission": {"composition": {"SiO2": 100}, "simulation": {"cores": 4}}}
+    )
+    assert model.submission.simulation.cores == 4
+
+
 def test_mcp_tool_reports_http_error_detail() -> None:
     """HTTPException details must reach the MCP client instead of a generic error."""
     args = {"submission": {"composition": {"SiO2": 70, "Na2O": 20, "H2O": 10}, "potential": "grace"}}
