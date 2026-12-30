@@ -14,17 +14,25 @@ from __future__ import annotations
 import functools
 import inspect
 import json
+import logging
 from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException
-from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from starlette.concurrency import run_in_threadpool
 
+from .auth import caller_identity, format_identity
 from .config import MCP_HOST
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+logger = logging.getLogger(__name__)
+
+# Name of the extra keyword argument through which MCPServer injects its
+# per-call :class:`Context` into the tool wrapper (see :func:`_offload_sync`).
+_CTX_KWARG = "_mcp_ctx"
 
 # ---------------------------------------------------------------------------
 # MCP server instance
@@ -69,10 +77,18 @@ def _offload_sync(fn: Callable[..., Any]) -> Callable[..., Any]:
     ``HTTPException`` is re-raised as :class:`ToolError`: MCPServer hides the
     message of any other exception, so clients would only see
     ``Error executing tool <name>`` instead of e.g. a 422 validation detail.
+
+    The wrapper also logs the tool name, the forwarded caller identity and the
+    *names* (never values) of the supplied arguments. MCPServer finds the
+    ``Context`` parameter via the annotations, while the tool schema is built
+    from the original signature, so the extra parameter stays invisible to
+    clients.
     """
 
     @functools.wraps(fn)
     async def _async_tool(**kwargs: object) -> object:
+        ctx = kwargs.pop(_CTX_KWARG, None)
+        _log_tool_call(_async_tool.__name__, ctx, kwargs)
         try:
             if inspect.iscoroutinefunction(fn):
                 return await fn(**kwargs)
@@ -81,7 +97,18 @@ def _offload_sync(fn: Callable[..., Any]) -> Callable[..., Any]:
             msg = f"HTTP {exc.status_code}: {exc.detail}"
             raise ToolError(msg) from exc
 
+    _async_tool.__annotations__ = {**fn.__annotations__, _CTX_KWARG: Context}
     return _async_tool
+
+
+def _log_tool_call(name: str, ctx: object, kwargs: dict[str, object]) -> None:
+    """Log an MCP tool call with the caller identity and supplied argument names."""
+    try:
+        headers = ctx.headers if isinstance(ctx, Context) else None
+    except ValueError:  # Context outside of a request
+        headers = None
+    args = ",".join(k for k, v in kwargs.items() if v is not None)
+    logger.info("MCP %s(%s) by %s", name, args, format_identity(caller_identity(headers)))
 
 
 def register_tools() -> None:

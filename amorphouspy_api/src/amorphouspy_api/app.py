@@ -42,13 +42,15 @@ from .reconciler import Reconciler
 from .routers.glasses import router as glasses_router
 from .routers.jobs import router as jobs_router
 
-# Configure logging
-logger = logging.getLogger(__name__)
-if not logger.handlers:
+# Configure logging on the package logger so INFO records of all submodules
+# (auth, routers, reconciler, ...) reach the service log.
+_pkg_logger = logging.getLogger("amorphouspy_api")
+if not _pkg_logger.handlers:
     handler = logging.StreamHandler()
     handler.setFormatter(logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s"))
-    logger.addHandler(handler)
-    logger.setLevel(logging.INFO)
+    _pkg_logger.addHandler(handler)
+    _pkg_logger.setLevel(logging.INFO)
+logger = logging.getLogger(__name__)
 
 logger.info("Using project directory: %s", PROJECTS_FOLDER)
 PROJECTS_FOLDER.mkdir(parents=True, exist_ok=True)

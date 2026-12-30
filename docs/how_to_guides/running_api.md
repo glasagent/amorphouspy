@@ -69,6 +69,17 @@ curl -H "Authorization: Bearer my-secret-token" http://localhost:8000/jobs
 
 The docs UI (`/docs`, `/redoc`) and OpenAPI schema (`/openapi.json`) remain accessible without a token.
 
+### Caller identity logging
+
+When the API sits behind a gateway that forwards the end user's identity, every MCP tool call and every token-protected REST request is logged with that identity:
+
+```
+MCP submit_job(submission) by email=jane@example.com name=Jane Doe oid=... roles=['User']
+REST POST /jobs by email=jane@example.com
+```
+
+The identity is taken from the `X-User-Email` header and from the claims (`preferred_username`/`upn`, `name`, `oid`, `roles`) of the JWT in `X-Forwarded-Authorization`. The JWT signature is **not** verified, so this is informational only and is never used for access control. MCP log lines contain only argument names, not their values.
+
 ## Configuring the executor backend
 
 The API uses [executorlib](https://executorlib.readthedocs.io/) to run simulation jobs.
