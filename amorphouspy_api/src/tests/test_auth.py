@@ -85,3 +85,31 @@ def test_glasses_protected():
 
     resp = client.get("/glasses", headers={"Authorization": f"Bearer {TEST_TOKEN}"})
     assert resp.status_code == 200
+
+
+def test_caller_identity_decodes_forwarded_jwt():
+    """Claims of the forwarded token are extracted without signature verification."""
+    import jwt
+    from amorphouspy_api.auth import caller_identity
+
+    token = jwt.encode(
+        {"preferred_username": "a@example.com", "name": "Ada", "oid": "oid-1", "roles": ["r"]},
+        "unknown-signing-key-of-the-token-issuer",
+    )
+    assert caller_identity({"x-forwarded-authorization": f"Bearer {token}"}) == {
+        "email": "a@example.com",
+        "name": "Ada",
+        "oid": "oid-1",
+        "roles": ["r"],
+    }
+    header_email = caller_identity({"x-forwarded-authorization": f"Bearer {token}", "x-user-email": "b@example.com"})
+    assert header_email["email"] == "b@example.com"
+
+
+def test_caller_identity_tolerates_missing_or_malformed_token():
+    """A garbage token or absent headers must not break the request."""
+    from amorphouspy_api.auth import caller_identity
+
+    empty = {"email": None, "name": None, "oid": None, "roles": []}
+    assert caller_identity(None) == empty
+    assert caller_identity({"x-forwarded-authorization": "Bearer not-a-jwt"}) == empty

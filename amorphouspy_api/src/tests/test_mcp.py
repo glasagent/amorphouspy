@@ -123,3 +123,22 @@ def test_mcp_endpoint_reachable() -> None:
             },
         )
         assert resp.status_code != 404
+
+
+def test_mcp_tool_call_logs_caller_identity(caplog: pytest.LogCaptureFixture) -> None:
+    """Tool calls log the forwarded identity and argument names, never argument values."""
+    from types import SimpleNamespace
+
+    import jwt
+    from mcp.server.mcpserver import Context
+
+    token = jwt.encode(
+        {"preferred_username": "a@example.com", "oid": "oid-1"}, "unknown-signing-key-of-the-token-issuer"
+    )
+    request = SimpleNamespace(headers={"x-forwarded-authorization": f"Bearer {token}"})
+    ctx = Context(request_context=SimpleNamespace(request=request), mcp_server=mcp)
+    with caplog.at_level("INFO", logger="amorphouspy_api.mcp_server"):
+        asyncio.run(mcp.call_tool("list_glasses", {"tag": "secret-tag"}, context=ctx))
+    records = [r.getMessage() for r in caplog.records if r.name == "amorphouspy_api.mcp_server"]
+    assert records == ["MCP list_glasses(tag) by email=a@example.com oid=oid-1"]
+    assert "secret-tag" not in caplog.text

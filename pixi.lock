@@ -14394,6 +14394,7 @@ packages:
   - uvicorn ; extra == 'api'
   - fastapi ; extra == 'api'
   - mcp>=2.0 ; extra == 'api'
+  - pyjwt ; extra == 'api'
   - sqlalchemy ; extra == 'api'
   - jinja2 ; extra == 'api'
   - executorlib>=1.11.2 ; extra == 'executorlib'
