@@ -42,14 +42,14 @@ from .reconciler import Reconciler
 from .routers.glasses import router as glasses_router
 from .routers.jobs import router as jobs_router
 
-# Configure logging on the package logger so INFO records of all submodules
-# (auth, routers, reconciler, ...) reach the service log.
-_pkg_logger = logging.getLogger("amorphouspy_api")
-if not _pkg_logger.handlers:
-    handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s"))
-    _pkg_logger.addHandler(handler)
-    _pkg_logger.setLevel(logging.INFO)
+# Single root handler for all loggers. ``force`` replaces the bare
+# ``%(message)s`` handler that ``MCPServer()`` installs via ``basicConfig``,
+# which would otherwise print every record a second time.
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    force=True,
+)
 logger = logging.getLogger(__name__)
 
 logger.info("Using project directory: %s", PROJECTS_FOLDER)
